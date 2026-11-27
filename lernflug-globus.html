@@ -32,6 +32,7 @@ body.idle, body.idle * { cursor: none !important; }
 #wrap { position: fixed; inset: 0; display: grid; place-items: center; }
 #stage { display: block; touch-action: none; background: var(--bg); box-shadow: 0 0 0 1px rgba(255,255,255,.06); }
 body.idle #stage, body.clean #stage { box-shadow: none; }
+#stage.mirror { transform: scaleX(-1); }
 
 /* Bedienleiste */
 #bar { position: fixed; top: 14px; right: 14px; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; z-index: 30; transition: opacity .35s; max-width: calc(100vw - 28px); }
@@ -83,6 +84,15 @@ body.recording #recBadge { display: inline-flex; }
 .chip { appearance: none; border: 1px solid var(--line); background: var(--card); color: var(--text); font: 700 13px var(--font-ui); padding: 7px 11px; border-radius: 999px; cursor: pointer; }
 .chip:hover { border-color: var(--line-strong); }
 .chip.on { background: rgba(255,194,61,.14); border-color: var(--gold); color: var(--gold); }
+.ft-search { width: 100%; background: var(--input); color: var(--text); border: 1px solid var(--line); border-radius: 10px; font: 600 14px var(--font-ui); padding: 8px 10px; margin-bottom: 8px; }
+.ft-list { max-height: 330px; overflow-y: auto; border: 1px solid var(--line); border-radius: 12px; }
+.frow { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 10px; border-bottom: 1px solid var(--line); font: 600 13.5px var(--font-ui); }
+.frow:last-child { border-bottom: 0; }
+.frow small { color: var(--faint); font-weight: 600; margin-left: 4px; }
+.frow input { width: 78px; text-align: center; background: var(--input); color: var(--muted); border: 1px solid var(--line); border-radius: 8px; font: 700 14px var(--font-ui); padding: 5px 6px; }
+.frow input::placeholder { color: var(--muted); }
+.frow input.custom { border-color: var(--gold); color: var(--gold); }
+.frow input.bad { border-color: var(--red); color: var(--red); }
 .note { margin: 8px 0 0; color: var(--muted); font: 500 12.5px/1.45 var(--font-ui); }
 .btn-wide { width: 100%; justify-content: center; }
 
@@ -107,6 +117,7 @@ body.recording #recBadge { display: inline-flex; }
 
 <div id="bar">
   <button class="b primary" id="bSpin" type="button">🌍 Drehen <kbd>Leertaste</kbd></button>
+  <button class="b" id="bMirror" type="button">⇋ Spiegeln <kbd>S</kbd></button>
   <button class="b" id="bRec" type="button">⏺ Aufnahme <kbd>A</kbd></button>
   <button class="b" id="bSet" type="button">⚙️ Einstellungen <kbd>E</kbd></button>
   <button class="b" id="bFs" type="button">⛶ <kbd>F</kbd></button>
@@ -147,7 +158,13 @@ body.recording #recBadge { display: inline-flex; }
       <h3>Lernzeit</h3>
       <label class="row"><span>Lernzeit = Flugzeit ×</span><select data-k="factor" data-num><option value="100">100 %</option><option value="75">75 %</option><option value="50">50 %</option><option value="25">25 %</option></select></label>
       <label class="row"><span>Runden auf</span><select data-k="rounding" data-num><option value="1">1 Min</option><option value="5">5 Min</option><option value="10">10 Min</option><option value="15">15 Min</option></select></label>
-      <p class="note">Flugzeit = Luftlinie ÷ 800 km/h + 40 Min für Start &amp; Landung. Beispiel: Frankfurt → Rom ≈ 1 Std 50 Min, Frankfurt → New York ≈ 8 Std 25 Min.</p>
+    </section>
+    <section>
+      <h3>Flugzeiten</h3>
+      <p class="note" style="margin:0 0 10px">Automatisch ab Berlin (BER) – recherchiert: Rom 2:10 · Madrid 3:15 · Dubai 6:20 · New York 9:00 · Sydney 21:55 (mit Umstieg). Alle anderen Ziele sind daran geeicht berechnet.<br><b>Eigene Zeit:</b> einfach ins Feld tippen (z. B. <b>2:05</b>). Feld leer = Automatik.</p>
+      <input type="text" id="ftSearch" class="ft-search" placeholder="🔎 Land suchen …" autocomplete="off">
+      <div id="ftList" class="ft-list"></div>
+      <button class="b btn-wide" id="ftReset" type="button" style="margin-top:10px">↺ Alle eigenen Flugzeiten löschen</button>
     </section>
     <section>
       <h3>Ablauf</h3>
@@ -163,6 +180,7 @@ body.recording #recBadge { display: inline-flex; }
       <label class="row"><span>Hintergrund</span><select data-k="bg"><option value="space">Weltraum</option><option value="purple">Lila Nacht</option><option value="black">Schwarz</option><option value="green">Greenscreen</option></select></label>
       <label class="row"><span>Globus-Farben</span><select data-k="theme"><option value="bunt">Bunt (Landkarte)</option><option value="pastell">Pastell</option><option value="neon">Neon</option><option value="nacht">Nacht &amp; Gold</option></select></label>
       <label class="row"><span>Konfetti</span><input type="checkbox" data-k="confetti"></label>
+      <label class="row"><span>⇋ Spiegelverkehrt (für die Selfie-Kamera)</span><input type="checkbox" data-k="mirror"></label>
       <label class="row"><span>TikTok-Safe-Zone zeigen</span><input type="checkbox" data-k="safeZone"></label>
       <p class="note">Die Safe-Zone zeigt rot, wo TikTok später Buttons und Beschreibung drüberlegt. Sie wird nie mit aufgenommen.<br>Greenscreen: In CapCut „Chroma Key“ auf das Grün anwenden – dann schwebt der Globus über deinem eigenen Video.</p>
     </section>
@@ -171,7 +189,13 @@ body.recording #recBadge { display: inline-flex; }
       <label class="row"><span>Musik</span><input type="range" min="0" max="100" step="1" data-k="musicVol" data-num><output data-for="musicVol"></output></label>
       <label class="row"><span>Effekte</span><input type="range" min="0" max="100" step="1" data-k="sfxVol" data-num><output data-for="sfxVol"></output></label>
       <label class="row"><span>Musik im Startbildschirm</span><input type="checkbox" data-k="idleMusic"></label>
+      <label class="row"><span>Spin-Musik (Beat &amp; Spannung)</span><input type="checkbox" data-k="sndSpin"></label>
+      <label class="row"><span>Ticken beim Drehen</span><input type="checkbox" data-k="sndTicks"></label>
+      <label class="row"><span>Treffer-Knall &amp; Jingle</span><input type="checkbox" data-k="sndHit"></label>
+      <label class="row"><span>Flughafen-Gong &amp; Flugzeug</span><input type="checkbox" data-k="sndGong"></label>
+      <label class="row"><span>Reise-Musik (Flugroute)</span><input type="checkbox" data-k="sndTravel"></label>
       <label class="row"><span>Lo-Fi-Musik beim Lernen</span><input type="checkbox" data-k="lofi"></label>
+      <label class="row"><span>Lande-Fanfare am Ende</span><input type="checkbox" data-k="sndFanfare"></label>
       <p class="note">Alle Klänge werden live im Browser erzeugt – keine fremden Songs, also kein Copyright-Problem auf TikTok.</p>
     </section>
     <section>
@@ -196,6 +220,7 @@ body.recording #recBadge { display: inline-flex; }
       <tr><td><kbd>G</kbd></td><td>Greenscreen an / aus</td></tr>
       <tr><td><kbd>H</kbd></td><td>Knöpfe komplett ausblenden (für Bildschirmaufnahmen)</td></tr>
       <tr><td><kbd>Z</kbd></td><td>TikTok-Safe-Zone zeigen</td></tr>
+      <tr><td><kbd>S</kbd></td><td>Spiegeln an / aus (wenn du den Bildschirm mit der Selfie-Kamera filmst)</td></tr>
     </table>
     <h3>Video aufnehmen (empfohlen)</h3>
     <ol>
@@ -249,7 +274,7 @@ const FONT_EMOJI = '"Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", s
 
 /* ================= Daten ================= */
 const START_AIRPORTS = [
-  ['FRA', 'Frankfurt', 50.033, 8.570, '276'], ['MUC', 'München', 48.354, 11.786, '276'], ['BER', 'Berlin', 52.366, 13.503, '276'],
+  ['BER', 'Berlin', 52.366, 13.503, '276'], ['FRA', 'Frankfurt', 50.033, 8.570, '276'], ['MUC', 'München', 48.354, 11.786, '276'],
   ['HAM', 'Hamburg', 53.630, 9.988, '276'], ['DUS', 'Düsseldorf', 51.289, 6.767, '276'], ['CGN', 'Köln/Bonn', 50.866, 7.143, '276'],
   ['STR', 'Stuttgart', 48.690, 9.222, '276'], ['HAJ', 'Hannover', 52.461, 9.685, '276'], ['LEJ', 'Leipzig', 51.432, 12.242, '276'],
   ['NUE', 'Nürnberg', 49.499, 11.078, '276'], ['BRE', 'Bremen', 53.047, 8.787, '276'], ['DTM', 'Dortmund', 51.518, 7.612, '276'],
@@ -400,11 +425,13 @@ const THEMES = {
 const BG_BASE = { space: '#080B19', purple: '#0B0618', black: '#000000', green: '#00B140' };
 
 /* ================= Einstellungen ================= */
-const STORE_KEY = 'lernflug-settings-v1';
+const STORE_KEY = 'lernflug-settings-v2', OLD_STORE_KEY = 'lernflug-settings-v1';
 const DEFAULTS = {
   hook: 'Ich lerne so lange, wie der Flug dauert nach …',
   showHook: true, hookStyle: 'shadow', subject: 'Mathe', idleLabel: 'Wohin fliegen wir? ✈️', youLabel: 'Du',
-  start: 'FRA', continents: { EU: true, AS: true, AF: true, NA: true, SA: true, OC: true }, maxHours: 0, fixedTarget: '', noRepeat: true,
+  start: 'BER', customTimes: {}, mirror: false,
+  sndSpin: true, sndTicks: true, sndHit: true, sndGong: true, sndTravel: true, sndFanfare: true,
+  continents: { EU: true, AS: true, AF: true, NA: true, SA: true, OC: true }, maxHours: 0, fixedTarget: '', noRepeat: true,
   factor: 100, rounding: 5,
   spinSec: 5.5, autoFlight: true, flightSec: 4.5, autoTimer: false, timeLapse: 1,
   format: 'portrait', bg: 'space', theme: 'bunt', confetti: true, safeZone: false,
@@ -418,10 +445,16 @@ const PRESETS = [
   { label: '🎬 Demo-Video', tip: 'Timer im 60× Zeitraffer – perfekt zum Zeigen', v: { timeLapse: 60, spinSec: 5, flightSec: 4 } }
 ];
 function loadSettings() {
-  let s = {};
-  try { s = JSON.parse(localStorage.getItem(STORE_KEY) || '{}') || {}; } catch (e) { s = {}; }
+  let s = null;
+  try { s = JSON.parse(localStorage.getItem(STORE_KEY) || 'null'); } catch (e) { s = null; }
+  if (!s) { // alte Version übernehmen, aber Start ab jetzt Berlin
+    try { s = JSON.parse(localStorage.getItem(OLD_STORE_KEY) || 'null'); } catch (e) { s = null; }
+    if (s) s.start = 'BER';
+  }
+  s = s || {};
   const out = Object.assign({}, DEFAULTS, s);
   out.continents = Object.assign({}, DEFAULTS.continents, s.continents || {});
+  out.customTimes = Object.assign({}, s.customTimes || {});
   return out;
 }
 let settings = loadSettings();
@@ -564,12 +597,42 @@ function screenPt(ll) {
 /* ================= Reise-Logik ================= */
 const startAirport = () => START_AIRPORTS.find(a => a.key === settings.start) || START_AIRPORTS[0];
 const kmBetween = (a, b) => d3.geoDistance([a.lon, a.lat], [b.lon, b.lat]) * 6371;
-const flightMinutes = km => 40 + km / 800 * 60;
 const roundTo = (m, step) => step > 1 ? Math.max(step, Math.round(m / step) * step) : Math.max(1, Math.round(m));
+/* Flugzeiten (recherchiert, Stand Nov. 2026):
+   Nonstop ab Berlin BER laut Vergleichsportalen: Rom 2:10 · Madrid 3:15 · Dubai 6:20 · New York 9:00.
+   Sydney: kein Direktflug, schnellste Verbindung 21:55 (mit Umstieg).
+   Alle anderen Ziele werden mit einer daran (und an Langstrecken-Flugplänen wie Frankfurt–Rio 11:50,
+   –Los Angeles 12:15, –Singapur 12:00) geeichten Rechnung bestimmt:
+   Start & Landung 30–53 Min + Strecke ÷ 900 km/h, auf nördlichen West-Routen bis +16 % (Gegenwind/Jetstream),
+   ab 11.000 km keine Nonstop-Verbindung → +1:45 Umstieg (ab 15.000 km +3:00). Gerundet auf 5 Min. */
+const BER_RESEARCH = { IT: 130, ES: 195, AE: 380, US: 540, AU: 1315 };
+const RAD = Math.PI / 180;
+function bearingDeg(a, b) {
+  const f1 = a.lat * RAD, f2 = b.lat * RAD, dl = (b.lon - a.lon) * RAD;
+  return Math.atan2(Math.sin(dl) * Math.cos(f2), Math.cos(f1) * Math.sin(f2) - Math.sin(f1) * Math.cos(f2) * Math.cos(dl)) / RAD;
+}
+function autoFlightMin(st, d) {
+  if (st.key === 'BER' && BER_RESEARCH[d.key]) return BER_RESEARCH[d.key];
+  const km = kmBetween(st, d), west = Math.max(0, -Math.sin(bearingDeg(st, d) * RAD));
+  const midLat = d3.geoInterpolate([st.lon, st.lat], [d.lon, d.lat])(.5)[1];
+  const jet = clamp((midLat - 10) / 30, 0, 1); // Jetstream-Gegenwind nur auf nördlichen Routen
+  let m = 30 + Math.min(23, km / 60) + km / 900 * 60 * (1 + .16 * west * jet);
+  if (km > 11000) m += km > 15000 ? 180 : 105;
+  return Math.max(30, Math.round(m / 5) * 5);
+}
+// Eigene Flugzeit (falls eingetragen) hat Vorrang vor der Automatik
+function flightFor(d) {
+  const st = startAirport(), km = kmBetween(st, d), c = settings.customTimes && settings.customTimes[d.key];
+  return { min: c > 0 ? c : autoFlightMin(st, d), custom: c > 0, stop: km > 11000 };
+}
+function calcStudy() {
+  if (S.custom && settings.factor === 100) return S.flightMin;
+  return Math.max(5, roundTo(S.flightMin * settings.factor / 100, settings.rounding));
+}
 function pool() {
   const st = startAirport();
   return DEST.filter(d => d.id !== st.cc && settings.continents[d.cont] && kmBetween(st, d) > 200 &&
-    (!settings.maxHours || flightMinutes(kmBetween(st, d)) <= settings.maxHours * 60));
+    (!settings.maxHours || flightFor(d).min <= settings.maxHours * 60));
 }
 function pickTarget() {
   const st = startAirport();
@@ -771,10 +834,10 @@ const Seq = {
 const SFX = {
   t(o = .01) { return Sound.ctx.currentTime + o; },
   ok() { return !!Sound.ensure(); },
-  tick(p) { if (this.ok()) Ins.tick(this.t(.002), .55, Sound.sfx, p); },
+  tick(p) { if (settings.sndTicks && this.ok()) Ins.tick(this.t(.002), .55, Sound.sfx, p); },
   click() { if (this.ok()) Ins.pop(this.t(), .18, Sound.sfx); },
   spinBuild(main) {
-    if (!this.ok()) return;
+    if (!settings.sndSpin || !this.ok()) return;
     const t0 = this.t(.02), mu = Sound.music, fx = Sound.sfx;
     Ins.riser(t0, main, .26, fx);
     const scale = [0, 3, 5, 7, 10, 12, 15, 17, 19, 22, 24, 27];
@@ -793,19 +856,19 @@ const SFX = {
     }
   },
   impact() {
-    if (!this.ok()) return;
+    if (!settings.sndHit || !this.ok()) return;
     const t = this.t(.004), mu = Sound.music, fx = Sound.sfx;
     Ins.boom(t, .95, fx); Ins.crash(t, .32, fx); Ins.pop(t + .02, .22, fx);
     [67, 71, 74].forEach(n => Ins.brass(t + .02, mf(n), .12, .15, mu));
     [72, 76, 79, 84].forEach(n => Ins.brass(t + .2, mf(n), 1.15, .15, mu));
     [88, 91, 96, 100].forEach((n, i) => Ins.bell(t + .28 + i * .07, mf(n), .06, fx, .9));
   },
-  chime() { if (!this.ok()) return; const t = this.t(); Ins.bell(t, mf(83), .2, Sound.sfx, 1.6); Ins.bell(t + .42, mf(79), .2, Sound.sfx, 2); },
-  takeoff(dur, delay) { if (!this.ok()) return; const t = this.t(delay); Ins.whoosh(t, dur, .3, Sound.sfx, 180, 1800, 300); Ins.rumble(t, dur, .22, Sound.sfx); },
-  land() { if (!this.ok()) return; const t = this.t(); Ins.boom(t, .35, Sound.sfx); Ins.bell(t + .05, mf(84), .11, Sound.sfx, 1.2); Ins.bell(t + .16, mf(88), .09, Sound.sfx, 1.2); },
+  chime() { if (!settings.sndGong || !this.ok()) return; const t = this.t(); Ins.bell(t, mf(83), .2, Sound.sfx, 1.6); Ins.bell(t + .42, mf(79), .2, Sound.sfx, 2); },
+  takeoff(dur, delay) { if (!settings.sndGong || !this.ok()) return; const t = this.t(delay); Ins.whoosh(t, dur, .3, Sound.sfx, 180, 1800, 300); Ins.rumble(t, dur, .22, Sound.sfx); },
+  land() { if (!settings.sndGong || !this.ok()) return; const t = this.t(); Ins.boom(t, .35, Sound.sfx); Ins.bell(t + .05, mf(84), .11, Sound.sfx, 1.2); Ins.bell(t + .16, mf(88), .09, Sound.sfx, 1.2); },
   start() { if (!this.ok()) return; const t = this.t(); Ins.whoosh(t, .9, .22, Sound.sfx, 400, 3000, 600); [72, 76, 79].forEach((n, i) => Ins.pluck(t + i * .08, mf(n), .12, .3, Sound.sfx)); },
   done() {
-    if (!this.ok()) return;
+    if (!settings.sndFanfare || !this.ok()) return;
     const t = this.t(), mu = Sound.music, fx = Sound.sfx;
     [72, 76, 79, 84, 88].forEach((n, i) => Ins.brass(t + i * .11, mf(n), .1, .13, mu));
     [72, 76, 79, 84].forEach(n => Ins.brass(t + .6, mf(n), 1.6, .14, mu));
@@ -824,8 +887,9 @@ function startSpin(dir = 1) {
   camTw = null; drag = null;
   S.mode = 'spin'; S.t0 = now; S.target = d;
   S.route = makeRoute(startAirport(), d);
-  S.km = S.route.km; S.flightMin = flightMinutes(S.route.km);
-  S.studyMin = Math.max(5, roundTo(S.flightMin * settings.factor / 100, settings.rounding));
+  const fl = flightFor(d);
+  S.km = S.route.km; S.flightMin = fl.min; S.custom = fl.custom; S.stop = fl.stop;
+  S.studyMin = calcStudy();
   S.recent.unshift(d.key); S.recent.length = Math.min(S.recent.length, 6);
   const D = settings.spinSec, main = Math.max(1.6, D - .45), turns = Math.max(2, Math.round(D * .7));
   let diff = ((-d.lon - cam.lam) * dir) % 360; if (diff < 0) diff += 360;
@@ -871,7 +935,7 @@ function startFlight(now) {
   S.mode = 'flight'; S.t0 = now; S.flightP = 0;
   tweenCam(routeCam(S.route, 0), 1.1);
   SFX.chime(); SFX.takeoff(settings.flightSec + .3, 1.0);
-  Seq.play('travel');
+  if (settings.sndTravel) Seq.play('travel'); else Seq.stop(.3);
   updateHint();
 }
 function updFlight(now, tw) {
@@ -1247,9 +1311,8 @@ function drawUI(now) {
     drawCard(cx, cy, w, h);
     if (m === 'flight') {
       textLine(`✈️  ${st.city.toUpperCase()}  →  ${d.city.toUpperCase()}`, L.colX, cy + 46, 30, '#9AA2CA', 800, 'center', 3, w - 60);
-      const shown = roundTo(S.flightMin, Math.max(5, settings.rounding)) * S.flightP;
-      textLine(fmtDur(shown).toUpperCase(), L.colX, cy + 120, 90, '#ffffff', 900, 'center', 1, w - 60, FONT_D);
-      textLine(`${fmtKm(S.km * S.flightP)} KM  ·  Ø 800 KM/H`, L.colX, cy + 202, 26, '#6A729C', 800, 'center', 3);
+      textLine(fmtDur(S.flightMin * S.flightP).toUpperCase(), L.colX, cy + 120, 90, '#ffffff', 900, 'center', 1, w - 60, FONT_D);
+      textLine(`${fmtKm(S.km * S.flightP)} KM  ·  ${S.stop ? 'MIT 1 UMSTIEG' : 'NONSTOP'}`, L.colX, cy + 202, 26, '#6A729C', 800, 'center', 3);
     } else {
       const rt = (now - S.resultT) / 1000;
       const lbl = settings.factor === 100 ? 'FLUGZEIT = DEINE LERNZEIT' : `LERNZEIT = ${settings.factor} % DER FLUGZEIT`;
@@ -1361,7 +1424,20 @@ function frame(now) {
 setInterval(() => { if (document.hidden && S.mode === 'timer') updTimer(performance.now()); }, 1000);
 
 /* ================= Eingabe: Maus & Trackpad ================= */
-function toCanvas(e) { const r = cv.getBoundingClientRect(); return { x: (e.clientX - r.left) * CW / r.width, y: (e.clientY - r.top) * CH / r.height }; }
+function toCanvas(e) {
+  const r = cv.getBoundingClientRect(), fx = settings.mirror ? (r.right - e.clientX) : (e.clientX - r.left);
+  return { x: fx * CW / r.width, y: (e.clientY - r.top) * CH / r.height };
+}
+// Spiegeln: Bühne wird seitenverkehrt angezeigt, damit die Selfie-Kamera sie wieder richtig herum aufnimmt
+function applyMirror() {
+  cv.classList.toggle('mirror', !!settings.mirror);
+  $('#bMirror').classList.toggle('on', !!settings.mirror);
+  positionSafe(); updateHint();
+}
+function toggleMirror() {
+  settings.mirror = !settings.mirror; saveSettings(); applyMirror(); syncPanel();
+  toast(settings.mirror ? '⇋ Gespiegelt – für die Selfie-Kamera (S schaltet zurück)' : 'Spiegeln aus');
+}
 cv.addEventListener('pointerdown', e => {
   Sound.ensure();
   const p = toCanvas(e);
@@ -1417,6 +1493,7 @@ addEventListener('keydown', e => {
     case 'g': settings.bg = settings.bg === 'green' ? 'space' : 'green'; saveSettings(); buildBackground(); syncPanel(); toast(settings.bg === 'green' ? 'Greenscreen an' : 'Greenscreen aus'); break;
     case 'h': document.body.classList.toggle('clean'); toast(document.body.classList.contains('clean') ? 'Knöpfe ausgeblendet – H blendet sie wieder ein' : 'Knöpfe wieder sichtbar'); break;
     case 'z': settings.safeZone = !settings.safeZone; saveSettings(); positionSafe(); syncPanel(); break;
+    case 's': toggleMirror(); break;
     case '?': case 'ß': toggleHelp(); break;
     default: handled = false;
   }
@@ -1488,10 +1565,16 @@ function toggleFs() {
 function toggleMute() { Sound.ensure(); Sound.muted = !Sound.muted; Sound.apply(); $('#bMute').firstChild.textContent = Sound.muted ? '🔇 ' : '🔊 '; toast(Sound.muted ? 'Ton aus' : 'Ton an'); }
 const panelOpen = () => $('#panel').classList.contains('open');
 const helpOpen = () => $('#help').classList.contains('open');
-function togglePanel(force) { const open = force == null ? !panelOpen() : force; $('#panel').classList.toggle('open', open); if (open) { syncPanel(); poke(); } }
+function togglePanel(force) {
+  const open = force == null ? !panelOpen() : force;
+  $('#panel').classList.toggle('open', open);
+  if (open) { syncPanel(); poke(); }
+  else if (document.activeElement && $('#panel').contains(document.activeElement)) document.activeElement.blur(); // Tastenkürzel sofort wieder aktiv
+}
 function toggleHelp(force) { const open = force == null ? !helpOpen() : force; $('#help').classList.toggle('open', open); if (open) poke(); }
 $('#help').addEventListener('click', () => toggleHelp(false));
 $('#bSpin').addEventListener('click', e => { e.currentTarget.blur(); primary(); });
+$('#bMirror').addEventListener('click', e => { e.currentTarget.blur(); toggleMirror(); });
 $('#bRec').addEventListener('click', e => { e.currentTarget.blur(); Rec.toggle(); });
 $('#bSet').addEventListener('click', e => { e.currentTarget.blur(); togglePanel(); });
 $('#bFs').addEventListener('click', e => { e.currentTarget.blur(); toggleFs(); });
@@ -1521,6 +1604,7 @@ function updateHint() {
   };
   let html = H[S.mode] || '';
   if (settings.fixedTarget) { const d = DEST.find(x => x.key === settings.fixedTarget); if (d) html = `<span class="tgt">🎯 Festes Ziel: ${d.name}</span> · ` + html; }
+  if (settings.mirror) html = '<span class="tgt">⇋ Gespiegelt</span> · ' + html;
   $('#hint').innerHTML = html;
 }
 
@@ -1530,11 +1614,10 @@ function positionSafe() {
   if (!settings.safeZone) return;
   const r = cv.getBoundingClientRect();
   Object.assign(el.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' });
-  if (!el.childElementCount) {
-    el.innerHTML = '<div style="left:0;top:0;width:100%;height:7.5%">TikTok-Kopfzeile</div>' +
-      '<div style="right:0;top:38%;width:13%;height:42%">Likes, Kommentare, Teilen</div>' +
-      '<div style="left:0;bottom:0;width:100%;height:19%">Name, Beschreibung, Sound</div>';
-  }
+  const side = settings.mirror ? 'left' : 'right'; // gespiegelt: TikTok-Knöpfe liegen auf dem Bildschirm links
+  el.innerHTML = '<div style="left:0;top:0;width:100%;height:7.5%">TikTok-Kopfzeile</div>' +
+    `<div style="${side}:0;top:38%;width:13%;height:42%">Likes, Kommentare, Teilen</div>` +
+    '<div style="left:0;bottom:0;width:100%;height:19%">Name, Beschreibung, Sound</div>';
 }
 
 /* Einstellungs-Panel */
@@ -1573,7 +1656,7 @@ function buildPanel() {
   });
   $('#resetAll').addEventListener('click', () => {
     settings = JSON.parse(JSON.stringify(DEFAULTS)); saveSettings();
-    computeLayout(); Sound.apply(); syncPanel(); updateHint(); resetAll(); toast('Alles auf Standard zurückgesetzt');
+    computeLayout(); Sound.apply(); syncPanel(); buildFtList(); applyMirror(); updateHint(); resetAll(); toast('Alles auf Standard zurückgesetzt');
   });
 }
 function onSetting(k) {
@@ -1583,7 +1666,10 @@ function onSetting(k) {
   else if (k === 'idleMusic') { if (S.mode === 'idle' && Sound.ctx) { if (settings.idleMusic) Seq.play('idle'); else Seq.stop(); } }
   else if (k === 'lofi') { if (S.mode === 'timer' && S.timer && S.timer.running) { if (settings.lofi) Seq.play('lofi'); else Seq.stop(); } }
   else if (k === 'safeZone') positionSafe();
-  else if (k === 'factor' || k === 'rounding') { if (S.mode === 'result' && S.target) S.studyMin = Math.max(5, roundTo(S.flightMin * settings.factor / 100, settings.rounding)); }
+  else if (k === 'factor' || k === 'rounding') { if (S.mode === 'result' && S.target) S.studyMin = calcStudy(); }
+  else if (k === 'mirror') applyMirror();
+  else if (k === 'sndTravel') { if ((S.mode === 'flight' || S.mode === 'result') && Sound.ctx) { if (settings.sndTravel) Seq.play('travel'); else Seq.stop(); } }
+  if (k === 'start') buildFtList();
   if (['start', 'maxHours', 'fixedTarget'].includes(k)) updatePool();
   if (k === 'fixedTarget' || k === 'autoFlight' || k === 'timeLapse') updateHint();
 }
@@ -1604,16 +1690,48 @@ function syncPanel() {
 function updatePool() {
   const p = pool(), st = startAirport();
   if (!p.length) { $('#poolInfo').textContent = '⚠️ Kein Ziel passt zu diesen Filtern – dann wird die ganze Welt genommen.'; return; }
-  const mins = p.map(d => flightMinutes(kmBetween(st, d)));
-  const r = m => fmtDur(roundTo(m, Math.max(5, settings.rounding)));
+  const mins = p.map(d => flightFor(d).min);
+  const r = m => fmtDur(m);
   $('#poolInfo').textContent = `${p.length} Ziele im Topf · kürzester Flug ${r(Math.min(...mins))} · längster ${r(Math.max(...mins))}` +
     (settings.fixedTarget ? ' · 🎯 festes Ziel ist aktiv (gilt für jeden Spin)' : '');
 }
 
+/* Flugzeiten-Liste: Automatik anzeigen, eigene Zeit pro Land eintragbar */
+const fmtHM = m => `${Math.floor(m / 60)}:${pad2(Math.round(m) % 60)}`;
+function parseHM(s) {
+  s = String(s).trim().replace(',', ':').replace('.', ':').replace(/\s*(std|h)\s*/i, ':').replace(/min$/i, '');
+  const m = s.match(/^(\d{1,2})(?::(\d{0,2}))?$/); if (!m) return NaN;
+  const h = +m[1], mi = m[2] ? +m[2] : 0; if (mi > 59) return NaN;
+  return h * 60 + mi;
+}
+function buildFtList() {
+  const list = $('#ftList'), st = startAirport(), q = ($('#ftSearch').value || '').trim().toLowerCase();
+  list.innerHTML = '';
+  DEST.filter(d => d.id !== st.cc && (!q || d.name.toLowerCase().includes(q) || d.city.toLowerCase().includes(q)))
+    .sort((a, b) => a.name.localeCompare(b.name, 'de'))
+    .forEach(d => {
+      const row = document.createElement('label'); row.className = 'frow';
+      const name = document.createElement('span'); name.textContent = `${d.flag} ${d.name}`;
+      const small = document.createElement('small'); small.textContent = d.city; name.appendChild(small);
+      const inp = document.createElement('input'); inp.type = 'text'; inp.inputMode = 'numeric'; inp.autocomplete = 'off';
+      inp.placeholder = fmtHM(autoFlightMin(st, d)); inp.title = 'Leer = Automatik';
+      const c = settings.customTimes[d.key]; if (c > 0) { inp.value = fmtHM(c); inp.classList.add('custom'); }
+      inp.addEventListener('input', () => {
+        const v = inp.value.trim();
+        if (!v) { delete settings.customTimes[d.key]; inp.classList.remove('custom', 'bad'); }
+        else { const mins = parseHM(v); if (!(mins >= 5)) { inp.classList.add('bad'); return; } settings.customTimes[d.key] = mins; inp.classList.remove('bad'); inp.classList.add('custom'); }
+        saveSettings(); updatePool();
+      });
+      row.appendChild(name); row.appendChild(inp); list.appendChild(row);
+    });
+}
+$('#ftSearch').addEventListener('input', buildFtList);
+$('#ftReset').addEventListener('click', () => { settings.customTimes = {}; saveSettings(); buildFtList(); updatePool(); toast('Eigene Flugzeiten gelöscht – überall wieder Automatik'); });
+
 /* ================= Start ================= */
 computeLayout();
 cam.gy = L.gy; cam.lam = -startAirport().lon + 35;
-buildPanel(); syncPanel(); updateHint(); poke();
+buildPanel(); syncPanel(); buildFtList(); applyMirror(); updateHint(); poke();
 if (document.fonts && document.fonts.load) {
   Promise.race([
     Promise.all([document.fonts.load(`900 100px "Big Shoulders Display"`), document.fonts.load(`800 60px "Manrope"`), document.fonts.load(`700 30px "Manrope"`)]),
