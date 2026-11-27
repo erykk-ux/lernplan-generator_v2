@@ -30,8 +30,7 @@
 html, body { margin: 0; height: 100%; background: #03050D; color: var(--text); font-family: var(--font-ui); overflow: hidden; -webkit-font-smoothing: antialiased; }
 body.idle, body.idle * { cursor: none !important; }
 #wrap { position: fixed; inset: 0; display: grid; place-items: center; }
-#stage { display: block; touch-action: none; background: var(--bg); box-shadow: 0 0 0 1px rgba(255,255,255,.06); }
-body.idle #stage, body.clean #stage { box-shadow: none; }
+#stage { display: block; touch-action: none; background: var(--bg); }
 #stage.mirror { transform: scaleX(-1); }
 
 /* Bedienleiste */
@@ -45,7 +44,23 @@ body.idle #stage, body.clean #stage { box-shadow: none; }
 #hint { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 30; background: rgba(8,11,25,.82); border: 1px solid var(--line); color: var(--muted); font: 600 13px var(--font-ui); padding: 9px 16px; border-radius: 999px; white-space: nowrap; transition: opacity .35s; max-width: calc(100vw - 24px); overflow: hidden; text-overflow: ellipsis; -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
 #hint b { color: var(--text); }
 #hint .tgt { color: var(--gold); }
-body.idle #bar, body.idle #hint { opacity: 0; pointer-events: none; }
+/* Clean: unsichtbar, bis die Maus in die Nähe kommt */
+#bar, #hint { opacity: 0; pointer-events: none; }
+#bar.show, #hint.show { opacity: 1; pointer-events: auto; }
+/* Format-Karten */
+.fmt-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
+.fmt { appearance: none; text-align: left; border: 1.5px solid var(--line); background: var(--card); color: var(--text); border-radius: 14px; padding: 10px; cursor: pointer; font: 600 12px/1.35 var(--font-ui); display: flex; flex-direction: column; gap: 7px; }
+.fmt:hover { border-color: var(--line-strong); }
+.fmt.on { border-color: var(--gold); background: rgba(255,194,61,.09); }
+.fmt b { font: 800 13.5px var(--font-ui); }
+.fmt.on b { color: var(--gold); }
+.fmt span { color: var(--muted); }
+.fmt .pv { height: 62px; border-radius: 8px; background: #05081a; border: 1px solid var(--line); position: relative; overflow: hidden; }
+.fmt .pv i { position: absolute; display: block; }
+.pv .g { border-radius: 50%; background: radial-gradient(circle at 35% 35%, #6cc4ff, #1f5fd0 70%); }
+.pv .t { background: #EEF0FA; border-radius: 2px; opacity: .85; }
+.pv .c { background: #2EE59A; border-radius: 2px; }
+.pv .fr { border: 1px dashed rgba(255,194,61,.6); border-radius: 4px; }
 body.clean #bar, body.clean #hint { display: none; }
 #recBadge { position: fixed; top: 14px; left: 14px; z-index: 31; display: none; align-items: center; gap: 8px; background: rgba(90,15,28,.92); border: 1px solid var(--red); color: #fff; font: 800 14px var(--font-ui); padding: 8px 14px; border-radius: 999px; }
 #recBadge i { width: 10px; height: 10px; border-radius: 50%; background: var(--red); animation: blink 1s steps(2) infinite; }
@@ -137,6 +152,29 @@ body.recording #recBadge { display: inline-flex; }
       <p class="note">Ein Klick setzt passende Werte. Danach kannst du alles frei anpassen – es wird automatisch gespeichert.</p>
     </section>
     <section>
+      <h3>Darstellung / Format</h3>
+      <div class="fmt-grid" id="fmtGrid">
+        <button class="fmt" type="button" data-fmt="center">
+          <div class="pv"><i class="g" style="left:39%;top:10%;width:22%;height:56%"></i><i class="t" style="left:36%;top:74%;width:28%;height:7px"></i><i class="c" style="left:40%;top:86%;width:20%;height:5px"></i></div>
+          <b>🎥 Talking Head – Mitte</b><span>Füllt den MacBook-Bildschirm. Alles groß in der Mitte – nichts geht verloren, wenn die Kamera die Ränder abschneidet. Empfohlen.</span>
+        </button>
+        <button class="fmt" type="button" data-fmt="split">
+          <div class="pv"><i class="g" style="left:12%;top:12%;width:28%;height:76%"></i><i class="t" style="left:58%;top:30%;width:32%;height:7px"></i><i class="c" style="left:60%;top:50%;width:28%;height:12px"></i></div>
+          <b>🎥 Talking Head – Geteilt</b><span>Füllt den Bildschirm. Globus links, Land, Lernzeit &amp; Timer rechts – wirkt wie eine App.</span>
+        </button>
+        <button class="fmt" type="button" data-fmt="square">
+          <div class="pv"><i class="fr" style="left:33%;top:6%;width:34%;height:88%"></i><i class="g" style="left:40%;top:14%;width:20%;height:48%"></i><i class="t" style="left:40%;top:70%;width:20%;height:6px"></i></div>
+          <b>⬛ Quadrat 1:1</b><span>Kompakter Block in der Bildschirmmitte. Gut, wenn nur die Mitte des Bildschirms im Bild ist.</span>
+        </button>
+        <button class="fmt" type="button" data-fmt="portrait">
+          <div class="pv"><i class="fr" style="left:41%;top:4%;width:18%;height:92%"></i><i class="g" style="left:43%;top:28%;width:14%;height:34%"></i><i class="t" style="left:43%;top:12%;width:14%;height:5px"></i></div>
+          <b>📱 9:16 Hochformat</b><span>Für Bildschirmaufnahmen oder die eingebaute REC-Aufnahme direkt als TikTok-Video.</span>
+        </button>
+      </div>
+      <label class="row"><span>⇋ Spiegelverkehrt (für die Selfie-Kamera)</span><input type="checkbox" data-k="mirror"></label>
+      <p class="note">Tipp: Drück <b>F</b> für Vollbild – dann verschwinden auch Browser-Leiste und Dock. Die bildschirmfüllenden Formate passen sich automatisch an.</p>
+    </section>
+    <section>
       <h3>Texte im Video</h3>
       <label class="row col">Hook-Text oben<textarea data-k="hook" rows="2"></textarea></label>
       <label class="row"><span>Hook anzeigen</span><input type="checkbox" data-k="showHook"></label>
@@ -176,12 +214,10 @@ body.recording #recBadge { display: inline-flex; }
     </section>
     <section>
       <h3>Aussehen</h3>
-      <label class="row"><span>Format</span><select data-k="format"><option value="portrait">9:16 Hochformat (TikTok)</option><option value="landscape">16:9 Quer (Bildschirm abfilmen)</option></select></label>
       <label class="row"><span>Hintergrund</span><select data-k="bg"><option value="space">Weltraum</option><option value="purple">Lila Nacht</option><option value="black">Schwarz</option><option value="green">Greenscreen</option></select></label>
       <label class="row"><span>Globus-Farben</span><select data-k="theme"><option value="bunt">Bunt (Landkarte)</option><option value="pastell">Pastell</option><option value="neon">Neon</option><option value="nacht">Nacht &amp; Gold</option></select></label>
       <label class="row"><span>Konfetti</span><input type="checkbox" data-k="confetti"></label>
-      <label class="row"><span>⇋ Spiegelverkehrt (für die Selfie-Kamera)</span><input type="checkbox" data-k="mirror"></label>
-      <label class="row"><span>TikTok-Safe-Zone zeigen</span><input type="checkbox" data-k="safeZone"></label>
+      <label class="row"><span>TikTok-Safe-Zone zeigen (nur 9:16)</span><input type="checkbox" data-k="safeZone"></label>
       <p class="note">Die Safe-Zone zeigt rot, wo TikTok später Buttons und Beschreibung drüberlegt. Sie wird nie mit aufgenommen.<br>Greenscreen: In CapCut „Chroma Key“ auf das Grün anwenden – dann schwebt der Globus über deinem eigenen Video.</p>
     </section>
     <section>
@@ -425,7 +461,7 @@ const THEMES = {
 const BG_BASE = { space: '#080B19', purple: '#0B0618', black: '#000000', green: '#00B140' };
 
 /* ================= Einstellungen ================= */
-const STORE_KEY = 'lernflug-settings-v2', OLD_STORE_KEY = 'lernflug-settings-v1';
+const STORE_KEY = 'lernflug-settings-v3', OLD_KEYS = ['lernflug-settings-v2', 'lernflug-settings-v1'];
 const DEFAULTS = {
   hook: 'Ich lerne so lange, wie der Flug dauert nach …',
   showHook: true, hookStyle: 'shadow', subject: 'Mathe', idleLabel: 'Wohin fliegen wir? ✈️', youLabel: 'Du',
@@ -434,10 +470,11 @@ const DEFAULTS = {
   continents: { EU: true, AS: true, AF: true, NA: true, SA: true, OC: true }, maxHours: 0, fixedTarget: '', noRepeat: true,
   factor: 100, rounding: 5,
   spinSec: 5.5, autoFlight: true, flightSec: 4.5, autoTimer: false, timeLapse: 1,
-  format: 'portrait', bg: 'space', theme: 'bunt', confetti: true, safeZone: false,
+  format: 'center', bg: 'space', theme: 'bunt', confetti: true, safeZone: false,
   musicVol: 70, sfxVol: 85, idleMusic: false, lofi: true
 };
 const PRESETS = [
+  { label: '🎥 Talking Head', tip: 'Bildschirm füllen, alles mittig, gespiegelt für die Selfie-Kamera', v: { format: 'center', mirror: true } },
   { label: '🌍 Weltreise', tip: 'Alle Kontinente, echte Flugzeit', v: { continents: { EU: true, AS: true, AF: true, NA: true, SA: true, OC: true }, maxHours: 0, factor: 100, timeLapse: 1 } },
   { label: '🇪🇺 Europa-Trip', tip: 'Nur Europa – meist 1–4 Std', v: { continents: { EU: true, AS: false, AF: false, NA: false, SA: false, OC: false }, maxHours: 0, factor: 100, timeLapse: 1 } },
   { label: '⏱ Kurze Session', tip: 'Alle Ziele bis 3 Std Flug', v: { continents: { EU: true, AS: true, AF: true, NA: true, SA: true, OC: true }, maxHours: 3, factor: 100, timeLapse: 1 } },
@@ -447,9 +484,11 @@ const PRESETS = [
 function loadSettings() {
   let s = null;
   try { s = JSON.parse(localStorage.getItem(STORE_KEY) || 'null'); } catch (e) { s = null; }
-  if (!s) { // alte Version übernehmen, aber Start ab jetzt Berlin
-    try { s = JSON.parse(localStorage.getItem(OLD_STORE_KEY) || 'null'); } catch (e) { s = null; }
-    if (s) s.start = 'BER';
+  if (!s) { // ältere Version übernehmen: Start ab jetzt Berlin, Format ab jetzt „Talking Head – Mitte“
+    for (const k of OLD_KEYS) {
+      try { s = JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { s = null; }
+      if (s) { if (k.endsWith('v1')) s.start = 'BER'; s.format = 'center'; break; }
+    }
   }
   s = s || {};
   const out = Object.assign({}, DEFAULTS, s);
@@ -498,26 +537,52 @@ const ctx = cv.getContext('2d');
 const HAS_LS = typeof CanvasRenderingContext2D !== 'undefined' && 'letterSpacing' in CanvasRenderingContext2D.prototype;
 const ls = px => { if (HAS_LS) ctx.letterSpacing = px + 'px'; };
 let CW = 1080, CH = 1920, L = null;
+/* Formate:
+   center   = füllt den Bildschirm, alles groß in der Mitte (Talking Head, empfohlen)
+   split    = füllt den Bildschirm, Globus links, Infos rechts (Talking Head)
+   square   = 1:1-Block in der Bildschirmmitte
+   portrait = 9:16 Hochformat (Bildschirmaufnahme / REC) */
+const FORMATS = ['center', 'split', 'square', 'portrait'];
 function computeLayout() {
-  const P = settings.format !== 'landscape';
-  CW = P ? 1080 : 1920; CH = P ? 1920 : 1080;
+  let f = settings.format; if (!FORMATS.includes(f)) f = settings.format = 'center';
+  const aspect = clamp(innerWidth / Math.max(1, innerHeight), 1, 2.4);
+  if (f === 'portrait') { CW = 1080; CH = 1920; }
+  else if (f === 'square') { CW = 1080; CH = 1080; }
+  else { CH = 1080; CW = Math.max(1080, Math.round(1080 * aspect / 2) * 2); }
   if (cv.width !== CW || cv.height !== CH) { cv.width = CW; cv.height = CH; }
-  L = P ? {
-    P, gx: 540, gy: 790, R: 340, mapGy: 715, colX: 540, colW: 900,
+  const W = CW, H = CH;
+  if (f === 'portrait') L = {
+    P: true, panel: 'bottom', topFade: 470, gx: 540, gy: 790, R: 340, mapGy: 715, colX: 540, colW: 900,
     hookY: 205, hookSize: 70, hookW: 930,
-    labelY: 1222, subY: 1292, cardY: 1296, cardH: 250, cardW: 900,
+    labelY: 1222, rLabelY: 1222, subY: 1292, cardY: 1296, cardH: 250, cardW: 900,
     tStatusY: 1080, tCountY: 1210, tCountSize: 232, tBarY: 1358, tBarW: 820, tLabY: 1410, tInfoY: 1476,
-    panelTop: 1035
-  } : {
-    P, gx: 640, gy: 560, R: 400, mapGy: 545, colX: 1490, colW: 700,
-    hookY: 120, hookSize: 58, hookW: 720,
-    labelY: 470, subY: 540, cardY: 590, cardH: 250, cardW: 680,
-    tStatusY: 330, tCountY: 470, tCountSize: 210, tBarY: 615, tBarW: 640, tLabY: 668, tInfoY: 735,
-    panelLeft: 1110
+    panelTop: 1035, popSize: 172, doneSize: 190
+  };
+  else if (f === 'split') L = {
+    P: false, panel: 'right', gx: W * .335, gy: H * .52, R: H * .37, mapGy: H * .505, colX: W * .776, colW: W * .365,
+    hookY: 120, hookSize: 58, hookW: W * .375,
+    labelY: 470, rLabelY: 470, subY: 540, cardY: 590, cardH: 250, cardW: W * .355,
+    tStatusY: 330, tCountY: 470, tCountSize: 210, tBarY: 615, tBarW: W * .333, tLabY: 668, tInfoY: 735,
+    panelLeft: W * .578, popSize: 150, doneSize: 170
+  };
+  else L = { // center & square: alles in der Mitte, damit nichts abgeschnitten wird
+    P: false, panel: 'bottom', topFade: H * .26, gx: W / 2, gy: H * .455, R: H * .325, mapGy: H * .34, colX: W / 2, colW: Math.min(W * .8, 1100),
+    hookY: 26, hookSize: 54, hookW: Math.min(W * .82, 1250),
+    labelY: H * .857, rLabelY: H * .66, subY: H * .926, cardY: H * .715, cardH: 250, cardW: Math.min(900, W * .62),
+    tStatusY: H * .6, tCountY: H * .72, tCountSize: 200, tBarY: H * .855, tBarW: Math.min(820, W * .5), tLabY: H * .9, tInfoY: H * .955,
+    panelTop: H * .62, popSize: 160, doneSize: 170
   };
   wrapCache.clear();
   buildBackground();
   fitCanvas();
+}
+let resizeT = 0;
+function onResize() {
+  fitCanvas();
+  clearTimeout(resizeT);
+  resizeT = setTimeout(() => { // Bildschirm-füllende Formate passen sich an (z. B. nach Vollbild)
+    if (settings.format === 'center' || settings.format === 'split') { computeLayout(); if (!ROUTE_MODES.includes(S.mode)) cam.gy = L.gy; }
+  }, 120);
 }
 function fitCanvas() {
   const s = Math.min(innerWidth / CW, innerHeight / CH);
@@ -535,7 +600,7 @@ function buildBackground() {
   TWINKLE = [];
   if (kind === 'green' || kind === 'black') { b.fillStyle = BG_BASE[kind]; b.fillRect(0, 0, CW, CH); return; }
   const space = kind === 'space';
-  const cx = CW / 2, cy = L.P ? CH * .42 : CH * .5, rMax = Math.hypot(CW, CH) * .62;
+  const cx = L.gx, cy = L.gy, rMax = Math.hypot(CW, CH) * .62;
   const g = b.createRadialGradient(cx, cy, 0, cx, cy, rMax);
   if (space) { g.addColorStop(0, '#172463'); g.addColorStop(.45, '#0c1236'); g.addColorStop(1, '#080B19'); }
   else { g.addColorStop(0, '#3d1670'); g.addColorStop(.45, '#1c0b3a'); g.addColorStop(1, '#0B0618'); }
@@ -1261,9 +1326,9 @@ function keySafe(colors) {
 }
 function drawPanels() {
   const base = BG_BASE[settings.bg] || '#080B19';
-  if (L.P) {
-    const tg = ctx.createLinearGradient(0, 0, 0, 470); tg.addColorStop(0, rgba(base, .62)); tg.addColorStop(1, rgba(base, 0));
-    ctx.fillStyle = tg; ctx.fillRect(0, 0, CW, 470);
+  if (L.panel === 'bottom') {
+    const tf = L.topFade, tg = ctx.createLinearGradient(0, 0, 0, tf); tg.addColorStop(0, rgba(base, .62)); tg.addColorStop(1, rgba(base, 0));
+    ctx.fillStyle = tg; ctx.fillRect(0, 0, CW, tf);
     const y0 = L.panelTop - 190, y1 = L.panelTop + 50, g = ctx.createLinearGradient(0, y0, 0, y1);
     g.addColorStop(0, rgba(base, 0)); g.addColorStop(1, rgba(base, .97));
     ctx.fillStyle = g; ctx.fillRect(0, y0, CW, y1 - y0); ctx.fillStyle = rgba(base, .97); ctx.fillRect(0, y1, CW, CH - y1);
@@ -1297,17 +1362,19 @@ function drawUI(now) {
   if (m === 'reveal') {
     const pop = E.outBack(clamp(t / .45, 0, 1)), mv = E.inOutCubic(clamp((t - 1.3) / .55, 0, 1));
     const x = lerp(L.gx, L.colX, mv), y = lerp(cam.gy, L.labelY, mv);
-    const size = lerp(L.P ? 172 : 150, 108, mv);
+    const size = lerp(L.popSize, 108, mv);
     drawTitle(d.name, d.flag, x, y, size, clamp(t / .15, 0, 1), Math.max(.01, pop), (1 - mv) * -.05 * (1 - clamp(t / .6, 0, 1)));
     const sa = clamp((t - 1.75) / .4, 0, 1);
     if (sa > 0) textLine(`${d.city} · ${fmtKm(S.km)} km von ${st.city}`, L.colX, L.subY, 34, `rgba(238,240,250,${.8 * sa})`, 700, 'center', 0, L.colW);
     return;
   }
   if (m === 'flight' || m === 'result') {
-    drawTitle(d.name, d.flag, L.colX, L.labelY, 108);
+    // Ländername gleitet von unter dem Globus an seine Position über der Karte
+    const ty = m === 'flight' ? lerp(L.labelY, L.rLabelY, E.inOutCubic(clamp(t / .9, 0, 1))) : L.rLabelY;
+    drawTitle(d.name, d.flag, L.colX, ty, 108);
     const cx = L.colX - L.cardW / 2, cy = L.cardY, w = L.cardW, h = L.cardH;
-    const appear = m === 'flight' ? E.outBack(clamp(t / .5, 0, 1)) : 1;
-    ctx.save(); ctx.translate(L.colX, cy + h / 2); ctx.scale(appear, appear); ctx.translate(-L.colX, -(cy + h / 2));
+    const appear = m === 'flight' ? E.outBack(clamp((t - .55) / .5, 0, 1)) : 1;
+    ctx.save(); ctx.translate(L.colX, cy + h / 2); ctx.scale(Math.max(.001, appear), Math.max(.001, appear)); ctx.translate(-L.colX, -(cy + h / 2));
     drawCard(cx, cy, w, h);
     if (m === 'flight') {
       textLine(`✈️  ${st.city.toUpperCase()}  →  ${d.city.toUpperCase()}`, L.colX, cy + 46, 30, '#9AA2CA', 800, 'center', 3, w - 60);
@@ -1339,7 +1406,9 @@ function drawUI(now) {
     const ac = accent(), [ar, ag, ab] = hexRgb(ac);
     ctx.shadowColor = isGreen() ? 'rgba(0,0,0,.6)' : 'rgba(46,229,154,.55)'; ctx.shadowBlur = 36; ctx.fillStyle = T.running ? ac : `rgba(${ar},${ag},${ab},.55)`;
     if (HAS_LS) ctx.letterSpacing = '2px';
-    ctx.fillText(fmtClock(rem), L.colX, L.tCountY); ls(0); ctx.restore();
+    const clk = fmtClock(rem), cw = ctx.measureText(clk).width;
+    if (cw > L.colW) ctx.font = `900 ${Math.floor(L.tCountSize * L.colW / cw)}px ${FONT_D}`; // passt immer in die Spalte
+    ctx.fillText(clk, L.colX, L.tCountY); ls(0); ctx.restore();
     S.hits.push({ x: L.colX - 380, y: L.tCountY - 120, w: 760, h: 240, action: () => togglePause(performance.now()) });
     const bx = L.colX - L.tBarW / 2, by = L.tBarY - 9, bw = L.tBarW;
     rr(bx, by, bw, 18, 9); ctx.fillStyle = 'rgba(255,255,255,.13)'; ctx.fill();
@@ -1354,7 +1423,7 @@ function drawUI(now) {
   if (m === 'done') {
     const pop = E.outBack(clamp(t / .5, 0, 1));
     textLine('🛬  ANGEKOMMEN', L.colX, L.tStatusY, 30, accent(), 800, 'center', 5);
-    drawTitle('Gelandet!', '', L.colX, L.tCountY, L.P ? 190 : 170, 1, Math.max(.01, pop), 0, '#FFC23D');
+    drawTitle('Gelandet!', '', L.colX, L.tCountY, L.doneSize, 1, Math.max(.01, pop), 0, '#FFC23D');
     textLine(`${d.name} ${d.flag}  ·  ${fmtDur(S.studyMin)} gelernt`, L.colX, L.tBarY + 10, 40, '#ffffff', 800, 'center', 0, L.colW);
     textLine('Neue Reise? Globus nochmal drehen 🌍', L.colX, L.tInfoY - 10, 30, 'rgba(238,240,250,.6)', 700, 'center', 0, L.colW);
   }
@@ -1505,7 +1574,7 @@ const Rec = {
   rec: null, chunks: [], mime: '', t0: 0, iv: 0, vstream: null,
   toggle() { if (this.rec) this.stop(); else this.start(); },
   start() {
-    if (!cv.captureStream || !window.MediaRecorder) { toast('Dein Browser kann hier nicht aufnehmen – bitte Safari oder Chrome nutzen.'); return; }
+    if (!cv.captureStream || !window.MediaRecorder) { toast('Dein Browser kann hier nicht aufnehmen – bitte Safari oder Chrome nutzen.', true); return; }
     Sound.ensure();
     this.vstream = cv.captureStream(60);
     const tracks = [...this.vstream.getVideoTracks()];
@@ -1516,7 +1585,7 @@ const Rec = {
     this.mime = types.find(t => { try { return MediaRecorder.isTypeSupported(t); } catch (e) { return false; } }) || '';
     try {
       this.rec = new MediaRecorder(new MediaStream(tracks), this.mime ? { mimeType: this.mime, videoBitsPerSecond: 16000000, audioBitsPerSecond: 192000 } : undefined);
-    } catch (e) { this.rec = null; toast('Aufnahme konnte nicht starten.'); return; }
+    } catch (e) { this.rec = null; toast('Aufnahme konnte nicht starten.', true); return; }
     this.chunks = [];
     this.rec.ondataavailable = ev => { if (ev.data && ev.data.size) this.chunks.push(ev.data); };
     this.rec.onstop = () => this.save();
@@ -1525,7 +1594,7 @@ const Rec = {
     document.body.classList.add('recording'); $('#bRec').classList.add('on');
     const badge = $('#recBadge span');
     this.iv = setInterval(() => { const s = Math.floor((Date.now() - this.t0) / 1000); badge.textContent = `REC ${Math.floor(s / 60)}:${pad2(s % 60)}`; }, 250);
-    toast('Aufnahme läuft – nochmal A zum Stoppen');
+    toast('Aufnahme läuft – nochmal A zum Stoppen', true);
   },
   stop() {
     if (!this.rec) return;
@@ -1543,7 +1612,7 @@ const Rec = {
     setTimeout(() => URL.revokeObjectURL(a.href), 60000);
     if (this.vstream) this.vstream.getTracks().forEach(t => t.stop());
     toast(ext === 'mp4' ? 'Video gespeichert (MP4) – schau in deinen Downloads-Ordner'
-      : 'Video gespeichert (WebM) – für MP4 die Seite in Safari öffnen');
+      : 'Video gespeichert (WebM) – für MP4 die Seite in Safari öffnen', true);
   }
 };
 addEventListener('beforeunload', e => { if (Rec.rec) { e.preventDefault(); e.returnValue = ''; } });
@@ -1556,7 +1625,9 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && S.
 
 /* ================= Oberfläche (außerhalb der Bühne) ================= */
 let toastT = 0;
-function toast(msg) { const el = $('#toast'); el.textContent = msg; el.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('show'), 2600); }
+function toast(msg, force) {
+  if (!force && !uiVisible()) return; // im Clean-Modus keine Meldungen im Bild
+  const el = $('#toast'); el.textContent = msg; el.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('show'), 2600); }
 function toggleFs() {
   const d = document, el = d.documentElement;
   if (!(d.fullscreenElement || d.webkitFullscreenElement)) { const fn = el.requestFullscreen || el.webkitRequestFullscreen; if (fn) fn.call(el); }
@@ -1570,8 +1641,9 @@ function togglePanel(force) {
   $('#panel').classList.toggle('open', open);
   if (open) { syncPanel(); poke(); }
   else if (document.activeElement && $('#panel').contains(document.activeElement)) document.activeElement.blur(); // Tastenkürzel sofort wieder aktiv
+  proximity(lastPX, lastPY);
 }
-function toggleHelp(force) { const open = force == null ? !helpOpen() : force; $('#help').classList.toggle('open', open); if (open) poke(); }
+function toggleHelp(force) { const open = force == null ? !helpOpen() : force; $('#help').classList.toggle('open', open); if (open) poke(); proximity(lastPX, lastPY); }
 $('#help').addEventListener('click', () => toggleHelp(false));
 $('#bSpin').addEventListener('click', e => { e.currentTarget.blur(); primary(); });
 $('#bMirror').addEventListener('click', e => { e.currentTarget.blur(); toggleMirror(); });
@@ -1581,15 +1653,32 @@ $('#bFs').addEventListener('click', e => { e.currentTarget.blur(); toggleFs(); }
 $('#bMute').addEventListener('click', e => { e.currentTarget.blur(); toggleMute(); });
 $('#bHelp').addEventListener('click', e => { e.currentTarget.blur(); toggleHelp(); });
 $('#pClose').addEventListener('click', () => togglePanel(false));
-addEventListener('resize', fitCanvas);
-document.addEventListener('fullscreenchange', fitCanvas);
+addEventListener('resize', onResize);
+document.addEventListener('fullscreenchange', onResize);
+document.addEventListener('webkitfullscreenchange', onResize);
 
+/* Clean-Modus: Mauszeiger verschwindet nach kurzer Zeit, Knöpfe & Hinweise
+   erscheinen nur, wenn die Maus in ihre Nähe kommt. */
 let idleTimer = 0;
+const NEAR_PX = 110, hideTimers = {};
 function poke() {
   document.body.classList.remove('idle'); clearTimeout(idleTimer);
-  idleTimer = setTimeout(() => { if (!panelOpen() && !helpOpen()) document.body.classList.add('idle'); }, 2200);
+  idleTimer = setTimeout(() => { if (!panelOpen() && !helpOpen()) document.body.classList.add('idle'); }, 1500);
 }
-addEventListener('pointermove', poke); addEventListener('pointerdown', poke);
+function nearEl(el, x, y) { const r = el.getBoundingClientRect(); return x >= r.left - NEAR_PX && x <= r.right + NEAR_PX && y >= r.top - NEAR_PX && y <= r.bottom + NEAR_PX; }
+function setShown(el, on) {
+  if (on) { clearTimeout(hideTimers[el.id]); hideTimers[el.id] = 0; el.classList.add('show'); }
+  else if (el.classList.contains('show') && !hideTimers[el.id]) hideTimers[el.id] = setTimeout(() => { el.classList.remove('show'); hideTimers[el.id] = 0; }, 450);
+}
+function proximity(x, y) {
+  const forced = panelOpen() || helpOpen();
+  for (const el of [$('#bar'), $('#hint')]) setShown(el, forced || (x != null && nearEl(el, x, y)));
+}
+const uiVisible = () => $('#bar').classList.contains('show') || panelOpen() || helpOpen();
+let lastPX = null, lastPY = null;
+addEventListener('pointermove', e => { lastPX = e.clientX; lastPY = e.clientY; poke(); proximity(lastPX, lastPY); });
+addEventListener('pointerdown', e => { lastPX = e.clientX; lastPY = e.clientY; poke(); proximity(lastPX, lastPY); });
+document.documentElement.addEventListener('mouseleave', () => { lastPX = lastPY = null; proximity(null, null); });
 addEventListener('pointerdown', () => { if (Sound.ctx && S.mode === 'idle' && settings.idleMusic && !Seq.cur) Seq.play('idle'); }, { once: false });
 
 function updateHint() {
@@ -1610,7 +1699,7 @@ function updateHint() {
 
 function positionSafe() {
   const el = $('#safe');
-  el.classList.toggle('show', !!settings.safeZone && settings.format !== 'landscape');
+  el.classList.toggle('show', !!settings.safeZone && settings.format === 'portrait');
   if (!settings.safeZone) return;
   const r = cv.getBoundingClientRect();
   Object.assign(el.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' });
@@ -1627,10 +1716,13 @@ function buildPanel() {
     const b = document.createElement('button'); b.type = 'button'; b.className = 'chip'; b.textContent = p.label; b.title = p.tip;
     b.addEventListener('click', () => {
       Object.keys(p.v).forEach(k => { settings[k] = typeof p.v[k] === 'object' ? Object.assign({}, p.v[k]) : p.v[k]; });
-      saveSettings(); syncPanel(); updateHint(); toast(`Voreinstellung „${p.label}“ aktiv – ${p.tip}`);
+      saveSettings(); Object.keys(p.v).forEach(k => onSetting(k)); syncPanel(); updateHint(); toast(`Voreinstellung „${p.label}“ aktiv – ${p.tip}`);
     });
     pr.appendChild(b);
   });
+  document.querySelectorAll('#fmtGrid .fmt').forEach(b => b.addEventListener('click', () => {
+    settings.format = b.dataset.fmt; saveSettings(); onSetting('format'); syncPanel(); b.blur();
+  }));
   const cc = $('#contChips');
   CONTINENTS.forEach(([k, name]) => {
     const b = document.createElement('button'); b.type = 'button'; b.className = 'chip'; b.dataset.cont = k; b.textContent = name;
@@ -1685,6 +1777,7 @@ function syncPanel() {
     if (el.type === 'checkbox') el.checked = !!v; else el.value = String(v);
   });
   document.querySelectorAll('#contChips .chip').forEach(b => b.classList.toggle('on', !!settings.continents[b.dataset.cont]));
+  document.querySelectorAll('#fmtGrid .fmt').forEach(b => b.classList.toggle('on', b.dataset.fmt === settings.format));
   syncOutputs(); updatePool();
 }
 function updatePool() {
@@ -1738,7 +1831,6 @@ if (document.fonts && document.fonts.load) {
     new Promise(r => setTimeout(r, 1500))
   ]).then(() => wrapCache.clear(), () => wrapCache.clear());
 }
-setTimeout(() => toast('Tipp: Drück ? für alle Tastenkürzel – A startet die Video-Aufnahme'), 600);
 requestAnimationFrame(frame);
 window.__lernflug = { S, cam, settings: () => settings, primary, resetAll, startSpin };
 })();
