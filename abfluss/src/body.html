@@ -1,0 +1,148 @@
+<div id="boot" class="boot"><div class="boot-in"><div class="boot-drain"></div><p>Waschbecken wird poliert …</p></div></div>
+
+<section id="setup" class="setup" aria-label="Einstellungen">
+  <div class="setup-grid">
+    <main class="s-main">
+      <header class="s-head">
+        <div class="s-logo" aria-hidden="true"><span></span></div>
+        <div>
+          <h1>Abfluss-Generator</h1>
+          <p>„Der Abfluss entscheidet meine Lernsession“ – zwei Bälle, drei Runden, echte Physik.</p>
+        </div>
+      </header>
+
+      <div class="card">
+        <div class="card-h"><h2>Runden</h2><small>links harmlos · rechts heftig</small></div>
+        <div id="roundList" class="round-list"></div>
+        <div class="row wrap">
+          <button type="button" class="btn ghost" id="addRound">+ Runde hinzufügen</button>
+        </div>
+        <div class="quick">
+          <span>Gewinner für alle Runden:</span>
+          <button type="button" class="chip" data-quick="random">🎲 Zufall</button>
+          <button type="button" class="chip" data-quick="right">💀 Worst Case</button>
+          <button type="button" class="chip" data-quick="left">😎 Best Case</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-h"><h2>Bälle</h2><small>Farbe = Seite</small></div>
+        <div class="field"><span>Ball links (harmlos)</span><div class="swatches" data-color="left"></div></div>
+        <div class="field"><span>Ball rechts (heftig)</span><div class="swatches" data-color="right"></div></div>
+      </div>
+
+      <div class="card">
+        <div class="card-h"><h2>Ablauf</h2></div>
+        <div class="field"><span>Bälle fallen lassen</span>
+          <div class="seg" data-setting="flow.drop"><button type="button" data-v="auto">automatisch</button><button type="button" data-v="tap">per Tippen</button></div>
+        </div>
+        <div class="field"><span>Wie lange rollen die Bälle?</span>
+          <div class="seg" data-setting="flow.length"><button type="button" data-v="short">kurz ~3 s</button><button type="button" data-v="normal">normal ~5 s</button><button type="button" data-v="long">lang ~8 s</button></div>
+        </div>
+        <div class="field"><span>Zwischen den Runden</span>
+          <div class="seg" data-setting="flow.change"><button type="button" data-v="cut">Schnitt</button><button type="button" data-v="fast">schnell wischen</button><button type="button" data-v="real">wischen &amp; schreiben</button></div>
+        </div>
+        <label class="switch-row"><span>Beinahe-Treffer bevorzugen<small>Sucht Würfe, bei denen die Bälle knapp am Abfluss vorbeirollen.</small></span><input type="checkbox" class="switch" data-setting="flow.nearMiss"></label>
+      </div>
+
+      <div class="card">
+        <div class="card-h"><h2>Texte im Video</h2></div>
+        <label class="switch-row"><span>Hook am Anfang</span><input type="checkbox" class="switch" data-setting="text.hook"></label>
+        <label class="field" data-show-if="text.hook"><span>Hook-Text</span><textarea rows="2" maxlength="140" data-setting="text.hookText"></textarea></label>
+        <label class="switch-row"><span>Runden-Anzeige oben<small>z. B. „Runde 2/3 · Menge“</small></span><input type="checkbox" class="switch" data-setting="text.chip"></label>
+        <label class="switch-row"><span>Ergebnis-Karte am Ende</span><input type="checkbox" class="switch" data-setting="text.result"></label>
+        <div data-show-if="text.result">
+          <label class="field"><span>Überschrift</span><input type="text" maxlength="40" data-setting="text.resultTitle"></label>
+          <div class="field"><span>Reaktion nach Anzahl „heftig“ (0 · 1 · 2 · 3+)</span>
+            <div class="emoji-row">
+              <input type="text" maxlength="4" data-setting="text.emojis.0" aria-label="Emoji bei 0 heftigen">
+              <input type="text" maxlength="4" data-setting="text.emojis.1" aria-label="Emoji bei 1 heftigen">
+              <input type="text" maxlength="4" data-setting="text.emojis.2" aria-label="Emoji bei 2 heftigen">
+              <input type="text" maxlength="4" data-setting="text.emojis.3" aria-label="Emoji bei 3 heftigen">
+            </div>
+          </div>
+        </div>
+        <label class="switch-row"><span>Frage an die Community (CTA)</span><input type="checkbox" class="switch" data-setting="text.cta"></label>
+        <label class="field" data-show-if="text.cta"><span>CTA-Text</span><textarea rows="2" maxlength="120" data-setting="text.ctaText"></textarea></label>
+      </div>
+
+      <div class="card">
+        <div class="card-h"><h2>Look</h2></div>
+        <label class="switch-row"><span>Handkamera-Look<small>leichtes Wackeln wie beim Filmen mit dem Handy</small></span><input type="checkbox" class="switch" data-setting="look.handheld"></label>
+        <label class="switch-row"><span>Filmkorn<small>feines Rauschen wie bei einer echten Kamera</small></span><input type="checkbox" class="switch" data-setting="look.grain"></label>
+        <label class="switch-row"><span>Safe-Zone anzeigen<small>graue Flächen = dort liegen TikTok-Knöpfe. Vor dem Filmen ausschalten.</small></span><input type="checkbox" class="switch" data-setting="look.safeFrame"></label>
+        <label class="switch-row"><span>Knöpfe automatisch ausblenden<small>im Video-Modus, sobald es losgeht</small></span><input type="checkbox" class="switch" data-setting="look.autoHide"></label>
+        <label class="switch-row only-ipad"><span>Vollbild im Video-Modus</span><input type="checkbox" class="switch" data-setting="look.fullscreen"></label>
+      </div>
+
+      <div class="card">
+        <div class="card-h"><h2>Sound</h2></div>
+        <label class="switch-row"><span>Sound an</span><input type="checkbox" class="switch" data-setting="sound.on"></label>
+        <label class="field"><span>Lautstärke <output id="volOut"></output></span><input type="range" min="0" max="1" step="0.05" data-setting="sound.volume"></label>
+        <label class="switch-row"><span>Badezimmer-Hall<small>leichter Raumklang wie in einem gefliesten Bad</small></span><input type="checkbox" class="switch" data-setting="sound.room"></label>
+        <label class="switch-row"><span>Stift- &amp; Wisch-Geräusche</span><input type="checkbox" class="switch" data-setting="sound.marker"></label>
+        <label class="switch-row"><span>Effekt-Sounds<small>„Pop“ bei der Ergebnis-Karte, Stempel bei „Geschafft“</small></span><input type="checkbox" class="switch" data-setting="sound.fx"></label>
+        <label class="switch-row"><span>„Ding“ beim Treffer<small>aus = so echt wie möglich</small></span><input type="checkbox" class="switch" data-setting="sound.ding"></label>
+        <div class="row wrap test-snd">
+          <button type="button" class="btn small" data-snd="drop">🏓 Aufprall &amp; Rollen</button>
+          <button type="button" class="btn small" data-snd="marker">🖊 Stift</button>
+          <button type="button" class="btn small" data-snd="wipe">🧽 Wischen</button>
+          <button type="button" class="btn small" data-snd="pop">✨ Pop</button>
+        </div>
+      </div>
+
+      <div class="card help">
+        <div class="card-h"><h2>So filmst du</h2></div>
+        <ol class="only-mac">
+          <li>Unten auf <b>„Video-Modus starten“</b> klicken.</li>
+          <li>Auf <b>„⏺ Video aufnehmen“</b> klicken – der Generator spielt alles ab und speichert danach ein fertiges Hochkant-Video (1080 × 1920) mit Ton.</li>
+          <li>Alternativ: mit QuickTime (⇧⌘5) den Bildschirm aufnehmen und <b>Leertaste</b> drücken.</li>
+          <li>Tasten: <b>Leertaste</b> = Start / Werfen · <b>R</b> = neu · <b>G</b> = „Geschafft“ · <b>M</b> = Ton · <b>Esc</b> = zurück</li>
+        </ol>
+        <ol class="only-ipad">
+          <li>Unten auf <b>„Video-Modus starten“</b> tippen.</li>
+          <li>Entweder <b>„⏺ Video aufnehmen“</b> tippen – danach „In Fotos sichern“ – oder die Bildschirmaufnahme im Kontrollzentrum starten.</li>
+          <li>Auf <b>▶ Start</b> tippen. Bei „per Tippen“ tippst du vor jedem Wurf irgendwo auf das Bild.</li>
+          <li>Tipp: Über „Teilen → Zum Home-Bildschirm“ wird der Generator zur App ohne Safari-Leiste.</li>
+        </ol>
+      </div>
+
+      <button type="button" class="btn danger wide" id="resetAll">Alle Einstellungen zurücksetzen</button>
+      <p class="foot">Alles läuft offline in dieser einen Datei · Einstellungen werden auf diesem Gerät gespeichert.</p>
+    </main>
+
+    <aside class="s-side" aria-label="Vorschau">
+      <div class="pv-frame" id="pvFrame"></div>
+      <div class="pv-ctrl">
+        <div class="seg small" id="pvRound" aria-label="Runde für die Vorschau"></div>
+        <button type="button" class="btn primary" id="pvDrop">🏓 Test-Wurf</button>
+      </div>
+    </aside>
+  </div>
+  <div class="go-bar">
+    <button type="button" class="btn primary big" id="goVideo">🎬 Video-Modus starten</button>
+  </div>
+</section>
+
+<section id="video" class="video" hidden aria-label="Video-Modus">
+  <div class="stage-wrap" id="stageWrap"></div>
+  <button type="button" class="gear" id="gear" aria-label="Zurück zu den Einstellungen">⚙︎</button>
+  <div class="dock" id="dock">
+    <button type="button" class="pill primary" id="vStart">▶ Start</button>
+    <button type="button" class="pill" id="vRec">⏺ Video aufnehmen</button>
+    <button type="button" class="pill ok" id="vDone" hidden>✅ Geschafft</button>
+    <span class="kbd only-mac">Leertaste = Start · R = neu · Esc = zurück</span>
+  </div>
+  <div class="tap-hint" id="tapHint" hidden>Tippen zum Werfen</div>
+  <div class="rec-dot" id="recDot" hidden>● REC</div>
+</section>
+
+<div class="modal" id="modal" hidden>
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <h3 id="modalTitle"></h3>
+    <p id="modalText"></p>
+    <video id="modalVideo" playsinline controls hidden></video>
+    <div class="modal-btns" id="modalBtns"></div>
+  </div>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
