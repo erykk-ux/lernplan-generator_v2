@@ -1,21 +1,20 @@
 // ============================================================================
 //  core.js – reine Logik ohne Bildschirm: Becken-Geometrie, Ball-Physik und
-//  Klang-Synthese. Wird beim Bauen in beide HTML-Dateien eingesetzt.
+//  Ton (echte Aufnahmen, passend zur Physik abgespielt). Wird beim Bauen in beide HTML-Dateien eingesetzt.
 //  Einheiten der Physik: Zentimeter, Sekunden.
 // ============================================================================
 'use strict';
 
-// ---------- Bühne (Pixel) ----------------------------------------------------
-const W = 1080, H = 1920;          // TikTok-Format 9:16
-const S = 20;                      // Pixel pro Zentimeter
-
 // ---------- Becken -----------------------------------------------------------
 // Ovales Becken (Superellipse), tiefster Punkt ist der Abfluss in der Mitte.
-const BAS = { cx: 27, cy: 55, a: 23.5, b: 30, p: 2.4, D: 14, C: 1.6, lip: 0.036 };
-const DR = { x: 27, y: 55, rh: 1.65, rf: 3.4 };   // Abfluss: Loch-Radius, Chromring-Radius
+// a = halbe Breite (x, links-rechts), b = halbe Tiefe (y), beides in cm.
+// Die Form passt sich dem Bildschirm an (quer auf dem MacBook, hoch auf dem iPad): setBasin().
+const BAS = { cx: 0, cy: 0, a: 30, b: 23.5, p: 2.4, D: 14, C: 1.6, lip: 0.036 };
+const DR = { x: 0, y: 0, rh: 1.65, rf: 3.4 };     // Abfluss: Loch-Radius, Chromring-Radius
 const BALL_R = 2.0;                               // Tischtennisball (40 mm)
-const WALL_K = 4 * BAS.D - 4 * BAS.C;             // Steigung hinter dem Rand (unsichtbare Wand)
-const BP = BAS.p, BIP = 1 / BAS.p;
+let WALL_K = 4 * BAS.D - 4 * BAS.C;               // Steigung hinter dem Rand (unsichtbare Wand)
+let BP = BAS.p, BIP = 1 / BAS.p;
+let Z_RING = 0, Z_SEAT = 0, Z_REST = 0;
 
 function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
 function lerp(a, b, t) { return a + (b - a) * t; }
@@ -64,13 +63,23 @@ function rhoAt(x, y) {
   const u = Math.abs((x - BAS.cx) / BAS.a), v = Math.abs((y - BAS.cy) / BAS.b);
   return Math.pow(Math.pow(u, BP) + Math.pow(v, BP), BIP);
 }
-const Z_RING = (() => {             // Höhe der Lochkante (gemittelt)
+// Beckenform setzen (a, b in cm) und abgeleitete Höhen neu berechnen
+function setBasin(a, b) {
+  BAS.a = a; BAS.b = b;
+  WALL_K = 4 * BAS.D - 4 * BAS.C; BP = BAS.p; BIP = 1 / BAS.p;
   const o = [0, 0, 0]; let z = 0;
-  for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2; surfaceAt(DR.x + Math.cos(a) * DR.rh, DR.y + Math.sin(a) * DR.rh, o); z += o[0]; }
-  return z / 16;
-})();
-const Z_SEAT = Z_RING + Math.sqrt(BALL_R * BALL_R - DR.rh * DR.rh);   // Ballmitte, wenn er im Abfluss sitzt
-const Z_REST = profileZ(0.06) + BALL_R;                                // Ballmitte auf dem Beckenboden
+  for (let i = 0; i < 16; i++) { const w = i / 16 * Math.PI * 2; surfaceAt(DR.x + Math.cos(w) * DR.rh, DR.y + Math.sin(w) * DR.rh, o); z += o[0]; }
+  Z_RING = z / 16;                                                     // Höhe der Lochkante (gemittelt)
+  Z_SEAT = Z_RING + Math.sqrt(BALL_R * BALL_R - DR.rh * DR.rh);        // Ballmitte, wenn er im Abfluss sitzt
+  Z_REST = profileZ(0.06) + BALL_R;                                    // Ballmitte auf dem Beckenboden
+  return BAS;
+}
+// Passende Beckenform zum Seitenverhältnis des Bildschirms (Breite / Höhe)
+function basinFor(aspect) {
+  if (aspect >= 1) return [clamp(23.5 * Math.min(aspect, 1.6) * 0.82, 23.5, 30), 23.5];
+  return [23.5, clamp(23.5 / Math.max(aspect, 0.5) * 0.82, 23.5, 30)];
+}
+setBasin(BAS.a, BAS.b);
 
 // ---------- Physik -----------------------------------------------------------
 const PHYS = {
@@ -422,151 +431,111 @@ function simState(sim, t, k, out) {
 }
 
 // ============================================================================
-//  Klang-Synthese (modal): Anregung -> Resonatoren (Ball-Schale, Becken, Metall)
+//  Ton: echte Aufnahmen von Tischtennisbällen (CC0), passend zur Physik abgespielt
+//  Jeder Aufprall der Simulation spielt einen echten Aufprall-Schnipsel, das Rollen
+//  ist eine Körnung (Granular) aus einer echten Roll-Aufnahme. Kein Rauschgenerator.
 // ============================================================================
-// Übertragung "Ball + Becken + Handy-Mikro", angepasst an das Spektrum des Beispielvideos:
-// breiter Klick bis ~2 kHz, Senke um 5 kHz, helles Knistern bei 9–12 kHz, dazu Eigenklänge.
-const BANKS = {
-  ceramic: {
-    filt: [['lp', 2200, 0.7, 1.0], ['bp', 9000, 2.0, 0.8], ['bp', 11800, 2.0, 1.0]],
-    modes: [[158, 0.075, 0.0035], [251, 0.065, 0.006], [402, 0.048, 0.003], [1300, 0.013, 0.004], [1418, 0.011, 0.008],
-      [2045, 0.007, 0.004], [3150, 0.0045, 0.0148]],
-  },
-  metal: {
-    filt: [['lp', 2600, 0.7, 0.9], ['bp', 9000, 2.0, 0.5], ['bp', 11800, 2.0, 0.6]],
-    modes: [[251, 0.05, 0.003], [1418, 0.011, 0.01], [3150, 0.0045, 0.012],
-      [2382, 0.09, 0.016], [3967, 0.07, 0.013], [5531, 0.055, 0.006], [7123, 0.045, 0.006], [9852, 0.035, 0.012]],
-  },
-  ball: {
-    filt: [['lp', 2600, 0.7, 0.65], ['bp', 9500, 1.6, 0.6], ['bp', 12000, 2.0, 0.7]],
-    modes: [[1306, 0.012, 0.016], [1388, 0.012, 0.016], [2050, 0.0065, 0.007], [2930, 0.005, 0.007], [4250, 0.0032, 0.006]],
-  },
-};
+const SND = { hit: 0.85, metal: 0.8, ball: 0.55, roll: 0.075, master: 1.0, rate: 32000 };
 
-function biquadCoefs(type, f, q, sr) {
-  const w0 = 2 * Math.PI * f / sr, al = Math.sin(w0) / (2 * q), c = Math.cos(w0), a0 = 1 + al;
-  let b0, b1, b2;
-  if (type === 'bp') { b0 = al; b1 = 0; b2 = -al; }
-  else if (type === 'lp') { b0 = (1 - c) / 2; b1 = 1 - c; b2 = (1 - c) / 2; }
-  else { b0 = (1 + c) / 2; b1 = -(1 + c); b2 = (1 + c) / 2; }
-  return [b0 / a0, b1 / a0, b2 / a0, -2 * c / a0, (1 - al) / a0];
+let SMP = null;
+function samples() {
+  if (SMP) return SMP;
+  if (typeof SAMPLES === 'undefined') return null;
+  const bin = atob(SAMPLES.pcm), n = bin.length >> 1, d = new Float32Array(n);
+  for (let i = 0; i < n; i++) { let v = bin.charCodeAt(2 * i) | (bin.charCodeAt(2 * i + 1) << 8); if (v >= 32768) v -= 65536; d[i] = v / 32768; }
+  const pick = (arr) => arr.map(([o, len, lv]) => ({ o, len, lv }));
+  SMP = { rate: SAMPLES.rate, d, hits: pick(SAMPLES.hits), ticks: pick(SAMPLES.ticks), roll: { o: SAMPLES.roll[0], len: SAMPLES.roll[1] } };
+  return SMP;
 }
 
-// Anregung x durch Filter + Resonatoren schicken, Ergebnis zu y addieren.
-// Generator (kleine Häppchen); stille Blöcke werden übersprungen.
-const BS = 256;
-function blockActivity(x) {
-  const nb = Math.ceil(x.length / BS), act = new Uint8Array(nb);
-  for (let b = 0; b < nb; b++) {
-    const e = Math.min(x.length, (b + 1) * BS);
-    for (let i = b * BS; i < e; i++) if (x[i] !== 0) { act[b] = 1; break; }
-  }
-  return act;
-}
-function* bankInto(x, y, bank, sr, gain) {
-  const N = x.length, act = blockActivity(x), nb = act.length;
-  for (const [type, f, q, g] of bank.filt) {
-    const [B0, B1, B2, A1, A2] = biquadCoefs(type, f, q, sr), k = g * gain;
-    let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
-    for (let bi = 0; bi < nb; bi++) {
-      if (!act[bi] && Math.abs(y1) + Math.abs(y2) < 1e-8) { x1 = x2 = y1 = y2 = 0; continue; }
-      const e = Math.min(N, (bi + 1) * BS);
-      for (let n = bi * BS; n < e; n++) {
-        const xn = x[n], v = B0 * xn + B1 * x1 + B2 * x2 - A1 * y1 - A2 * y2;
-        x2 = x1; x1 = xn; y2 = y1; y1 = v; y[n] += v * k;
-      }
-    }
-    yield 1;
-  }
-  for (const [f, tau, g] of bank.modes) {
-    if (f >= sr * 0.45) continue;
-    const w = 2 * Math.PI * f / sr, r = Math.exp(-1 / (tau * sr));
-    const a1 = 2 * r * Math.cos(w), a2 = r * r, b0 = g * gain * Math.sin(w);
-    let y1 = 0, y2 = 0;
-    for (let bi = 0; bi < nb; bi++) {
-      if (!act[bi] && Math.abs(y1) + Math.abs(y2) < 1e-8) { y1 = y2 = 0; continue; }
-      const e = Math.min(N, (bi + 1) * BS);
-      for (let n = bi * BS; n < e; n++) {
-        const v = b0 * x[n] + a1 * y1 - a2 * y2;
-        y2 = y1; y1 = v; y[n] += v;
-      }
-    }
-    yield 1;
+// Schnipsel g (aus SMP.d) mit Tonhöhen-Faktor rate und Lautstärke amp ab Sample n in y addieren
+function addGrain(y, n, src, o, len, rate, amp) {
+  const step = rate * src.rate / SND.rate, d = src.d;
+  for (let k = 0, p = 0; p < len - 1; k++, p += step) {
+    const m = n + k;
+    if (m >= y.length) break;
+    if (m < 0) continue;
+    const i = p | 0, f = p - i;
+    y[m] += (d[o + i] + (d[o + i + 1] - d[o + i]) * f) * amp;
   }
 }
-function resonatorBank(x, bank, sr, gain) {
-  const y = new Float32Array(x.length), g = bankInto(x, y, bank, sr, gain);
-  while (!g.next().done) { /* sofort */ }
-  return y;
-}
 
-function addPulse(E, n, a, rnd, tail) {
-  if (n < 0 || n + 3 >= E.length) return;
-  E[n] += a; E[n + 1] += a * 0.5; E[n + 2] -= a * 0.18;
-  const T = tail | 0;
-  for (let k = 3; k < T && n + k < E.length; k++) E[n + k] += a * 0.32 * (rnd() * 2 - 1) * Math.exp(-k / (T * 0.3));
+// passenden Aufprall wählen: leise Stöße klingen anders als harte, nie zweimal derselbe hintereinander
+function chooseGrain(list, level, rnd, last) {
+  let best = null, bd = 1e9;
+  for (let t = 0; t < 5; t++) {
+    const g = list[(rnd() * list.length) | 0];
+    if (g === last && list.length > 1) continue;
+    const dd = Math.abs(Math.log((g.lv + 0.04) / (level + 0.04))) + rnd() * 0.25;
+    if (dd < bd) { bd = dd; best = g; }
+  }
+  return best || list[0];
 }
-
-const SND = { impact: 1.0, roll: 0.16, micro: 1.2, master: 1.25, rate: 32000 };
 
 // Erzeugt den kompletten Ton einer Runde (Stereo) passend zur Simulation
 function* synthSim(sim, sr) {
-  const tail = 1.2;
+  const S = samples();
+  const tail = 0.6;
   const N = Math.ceil((sim.tEnd + tail) * sr);
   const rnd = mulberry32((sim.seed ^ 0x5bd1e995) >>> 0);
-  const E = [[new Float32Array(N), new Float32Array(N)], [new Float32Array(N), new Float32Array(N)]];
-  const Ebb = new Float32Array(N);
-  const tailN = Math.round(0.0013 * sr);
+  const Y = [new Float32Array(N), new Float32Array(N)], Yc = new Float32Array(N);
+  if (!S) return { L: new Float32Array(N), R: new Float32Array(N), sr };
+  const last = [null, null, null];
   for (const ev of sim.rec.events) {
-    const n = Math.round(ev.t * sr) + Math.round(rnd() * 3);
-    if (ev.type === 4) { addPulse(Ebb, n, SND.impact * 0.8 * Math.pow(ev.vn / 200, 1.1), rnd, tailN); continue; }
+    const n = Math.round(ev.t * sr);
+    if (ev.type === 4) {                               // Ball trifft Ball: helles, kurzes Klicken
+      const lv = clamp(ev.vn / 220, 0.03, 1);
+      const g = chooseGrain(S.ticks, lv, rnd, last[2]); last[2] = g;
+      addGrain(Yc, n, S, g.o, g.len, 1.12 + rnd() * 0.18, SND.ball * Math.pow(lv, 1.05));
+      continue;
+    }
     const metal = ev.type >= 2;
-    let a = SND.impact * Math.pow(ev.vn / 200, 1.15) * (0.85 + rnd() * 0.3);
-    if (metal) a *= 0.9;
-    addPulse(E[ev.i][metal ? 1 : 0], n, a, rnd, tailN);
-    // schräger Aufprall: kurzes Kratzen
-    if (ev.vt > 25 && !metal) {
-      const len = Math.round(sr * 0.006), arr = E[ev.i][0];
-      for (let k = 0; k < len && n + k < N; k++) arr[n + k] += a * 0.12 * (rnd() * 2 - 1) * (1 - k / len);
+    const lv = clamp(ev.vn / 300, 0.02, 1);
+    const g = chooseGrain(S.hits, Math.pow(lv, 0.8), rnd, last[ev.i]); last[ev.i] = g;
+    const rate = metal ? 1.08 + rnd() * 0.1 : 0.95 + rnd() * 0.1;
+    addGrain(Y[ev.i], n, S, g.o, g.len, rate, (metal ? SND.metal : SND.hit) * Math.pow(lv, 1.1) * (0.9 + rnd() * 0.2));
+    if (metal && lv > 0.05) {                          // Chromring: ein kurzer, leiser metallischer Nachklang
+      const t1 = 2380 + rnd() * 300, t2 = 5500 + rnd() * 500, a = 0.05 * Math.pow(lv, 1.1);
+      for (let k = 0; k < sr * 0.03 && n + k < N; k++) {
+        const t = k / sr;
+        Y[ev.i][n + k] += a * (Math.sin(2 * Math.PI * t1 * t) * Math.exp(-t / 0.009) + 0.6 * Math.sin(2 * Math.PI * t2 * t) * Math.exp(-t / 0.005));
+      }
     }
   }
   yield 1;
-  // Rollen: Rauschen + Mikro-Klicks, Lautstärke folgt der Rollgeschwindigkeit
-  const f = sim.rec.frames, nf = sim.rec.n;
+  // Rollen: Körnung aus der echten Roll-Aufnahme, Lautstärke und Tonhöhe folgen der Geschwindigkeit
+  const f = sim.rec.frames, nf = sim.rec.n, R0 = S.roll;
+  const hop = Math.round(0.012 * sr), glen = Math.round(0.048 * S.rate);
   for (let k = 0; k < 2; k++) {
-    for (let n = 0; n < N; n++) {
-      const p = n / sr * SNAP_HZ;
-      const i0 = Math.min(nf - 1, Math.floor(p)), i1 = Math.min(nf - 1, i0 + 1), fa = p - Math.floor(p);
-      const o0 = i0 * 2 * FR + k * FR, o1 = i1 * 2 * FR + k * FR;
-      if (f[o0 + 9] < 0.5 && f[o1 + 9] < 0.5) continue;
-      const v = f[o0 + 7] + (f[o1 + 7] - f[o0 + 7]) * fa;
-      if (v < 0.6) continue;
-      const typ = f[o0 + 8] || f[o1 + 8];
-      const arr = E[k][typ >= 2 ? 1 : 0];
-      const vv = v / 100;
-      arr[n] += SND.roll * Math.pow(vv, 1.05) * (rnd() * 2 - 1);
-      if (rnd() < (9 + 0.6 * v) / sr) addPulse(arr, n, SND.micro * Math.pow(vv, 1.3) * (0.15 + 0.85 * rnd() * rnd()), rnd, tailN);
+    for (let n = 0; n < N; n += hop) {
+      const p = Math.min(nf - 1, Math.round(n / sr * SNAP_HZ)), o = p * 2 * FR + k * FR;
+      if (f[o + 9] < 0.5) continue;
+      const v = f[o + 7];
+      if (v < 2) continue;
+      const amp = SND.roll * Math.pow(Math.min(v, 220) / 100, 1.3) * (f[o + 8] >= 2 ? 0.7 : 1);
+      const rate = 0.78 + 0.4 * Math.min(1, v / 160);
+      const src = R0.o + ((rnd() * (R0.len - glen * 2)) | 0);
+      // Hann-Fenster direkt beim Einmischen
+      const step = rate * S.rate / sr, out = Y[k];
+      for (let j = 0, q = 0; q < glen - 1 && n + j < N; j++, q += step) {
+        const i = q | 0, w = 0.5 - 0.5 * Math.cos(2 * Math.PI * q / glen);
+        out[n + j] += S.d[src + i] * w * amp * 0.5;
+      }
     }
     yield 1;
   }
+  // Stereo: jeder Ball dort, wo er im Becken ist
   const L = new Float32Array(N), R = new Float32Array(N);
   for (let k = 0; k < 2; k++) {
-    const y = new Float32Array(N);
-    yield* bankInto(E[k][0], y, BANKS.ceramic, sr, 1);
-    yield* bankInto(E[k][1], y, BANKS.metal, sr, 1);
-    // leichtes Stereo-Panorama nach Position des Balls
     for (let n = 0; n < N; n++) {
       const p = Math.min(nf - 1, Math.floor(n / sr * SNAP_HZ));
       const x = f[p * 2 * FR + k * FR];
-      const ang = (clamp((x - BAS.cx) / BAS.a, -1, 1) * 0.45 + 1) * Math.PI / 4;
-      L[n] += y[n] * Math.cos(ang) * 1.414; R[n] += y[n] * Math.sin(ang) * 1.414;
+      const ang = (clamp((x - BAS.cx) / BAS.a, -1, 1) * 0.5 + 1) * Math.PI / 4;
+      L[n] += Y[k][n] * Math.cos(ang) * 1.414; R[n] += Y[k][n] * Math.sin(ang) * 1.414;
     }
     yield 1;
   }
-  const yb = new Float32Array(N);
-  yield* bankInto(Ebb, yb, BANKS.ball, sr, 1);
-  for (let n = 0; n < N; n++) { L[n] += yb[n]; R[n] += yb[n]; }
-  yield 1;
+  for (let n = 0; n < N; n++) { L[n] += Yc[n]; R[n] += Yc[n]; }
   finishStereo(L, R, SND.master);
   return { L, R, sr };
 }
@@ -589,110 +558,13 @@ function softClip(x) {
   return s * (0.7 + 0.3 * Math.tanh((a - 0.7) / 0.3));
 }
 
-// --- Biquad-Helfer für die kleinen Effektklänge ---
-function biquad(type, f, q, sr) {
-  const w0 = 2 * Math.PI * f / sr, al = Math.sin(w0) / (2 * q), c = Math.cos(w0), a0 = 1 + al;
-  let b0, b1, b2;
-  if (type === 'bp') { b0 = al; b1 = 0; b2 = -al; }
-  else if (type === 'lp') { b0 = (1 - c) / 2; b1 = 1 - c; b2 = (1 - c) / 2; }
-  else { b0 = (1 + c) / 2; b1 = -(1 + c); b2 = (1 + c) / 2; }
-  const B0 = b0 / a0, B1 = b1 / a0, B2 = b2 / a0, A1 = -2 * c / a0, A2 = (1 - al) / a0;
-  let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
-  return (x) => { const y = B0 * x + B1 * x1 + B2 * x2 - A1 * y1 - A2 * y2; x2 = x1; x1 = x; y2 = y1; y1 = y; return y; };
-}
-
-// Whiteboard-Marker auf Porzellan: kurze Striche mit Filz-Rauschen und gelegentlichem Quietschen
-function synthMarker(dur, sr, seed, continuous) {
-  const N = Math.ceil((dur + 0.08) * sr), out = new Float32Array(N), rnd = mulberry32(seed >>> 0);
-  const bp1 = biquad('bp', 2500, 0.8, sr), bp2 = biquad('bp', 5600, 1.3, sr), lp = biquad('lp', 1100, 0.7, sr);
-  const strokes = [];
-  let t = 0.01;
-  if (continuous) strokes.push({ a: 0.01, b: dur, g: 0.8, sq: rnd() < 0.5, f: 2300 + rnd() * 1500, wob: 4 + rnd() * 3 });
-  while (!continuous && t < dur) {
-    const len = 0.045 + rnd() * 0.12;
-    strokes.push({ a: t, b: Math.min(dur, t + len), g: 0.45 + rnd() * 0.55, sq: rnd() < 0.32, f: 2100 + rnd() * 1900, wob: 7 + rnd() * 8 });
-    t += len + 0.01 + rnd() * 0.045;
-  }
-  let si = 0, ph = 0;
-  for (let n = 0; n < N; n++) {
-    const tt = n / sr;
-    while (si < strokes.length && tt > strokes[si].b + 0.02) si++;
-    let env = 0, st = null;
-    if (si < strokes.length) {
-      st = strokes[si];
-      if (tt >= st.a) {
-        const x = tt - st.a, d = st.b - st.a;
-        env = Math.min(1, x / 0.006) * (x > d ? Math.max(0, 1 - (x - d) / 0.018) : 1) * st.g;
-        env *= 0.7 + 0.3 * Math.sin(2 * Math.PI * st.wob * x);
-      }
-    }
-    const nz = rnd() * 2 - 1;
-    let v = bp1(nz) * 0.55 + bp2(nz) * 0.3 + lp(nz) * 0.25;
-    v *= env;
-    if (st && st.sq && env > 0) {
-      const vib = 1 + 0.025 * Math.sin(2 * Math.PI * 31 * tt);
-      ph += 2 * Math.PI * st.f * vib / sr;
-      const trem = 0.5 + 0.5 * Math.sin(2 * Math.PI * 47 * tt);
-      v += (Math.sin(ph) + 0.35 * Math.sin(2 * ph) + 0.15 * Math.sin(3 * ph)) * 0.07 * env * trem;
-    }
-    out[n] = v * 0.55;
-  }
-  return out;
-}
-
-// Schwamm/Tuch wischt über nasses Porzellan
-function synthWipe(dur, sr, seed) {
-  const N = Math.ceil((dur + 0.1) * sr), out = new Float32Array(N), rnd = mulberry32(seed >>> 0);
-  const bp = biquad('bp', 1150, 0.55, sr), hp = biquad('hp', 3800, 0.7, sr), lp = biquad('lp', 420, 0.7, sr);
-  const swipes = 3, each = dur / swipes;
-  for (let n = 0; n < N; n++) {
-    const t = n / sr, k = Math.floor(t / each), x = (t - k * each) / each;
-    let env = k < swipes ? Math.pow(Math.sin(Math.PI * clamp(x, 0, 1)), 1.6) : 0;
-    env *= 0.8 + 0.2 * Math.sin(2 * Math.PI * (17 + k * 3) * t) + 0.1 * (rnd() - 0.5);
-    const nz = rnd() * 2 - 1;
-    out[n] = (bp(nz) * 0.5 + hp(nz) * 0.12 + lp(nz) * 0.3) * env * 0.5;
-  }
-  return out;
-}
-
-// zwei Bälle klicken beim Aufheben leise aneinander
+// zwei Bälle klicken beim Herausnehmen leise aneinander (echte Klicks)
 function synthPickup(sr, seed) {
-  const N = Math.ceil(0.35 * sr), E = new Float32Array(N), rnd = mulberry32(seed >>> 0);
-  addPulse(E, Math.round(0.02 * sr), 0.16, rnd, 60);
-  addPulse(E, Math.round((0.075 + rnd() * 0.03) * sr), 0.09, rnd, 60);
-  const y = resonatorBank(E, BANKS.ball, sr, 1);
-  for (let n = 0; n < N; n++) y[n] *= 0.6;
-  return y;
-}
-
-function synthPop(sr) {
-  const N = Math.ceil(0.18 * sr), y = new Float32Array(N);
-  let ph = 0;
-  for (let n = 0; n < N; n++) {
-    const t = n / sr, f = 380 + 900 * (1 - Math.exp(-t / 0.03));
-    ph += 2 * Math.PI * f / sr;
-    y[n] = Math.sin(ph) * Math.exp(-t / 0.045) * 0.32 + (n < 40 ? (Math.random() * 2 - 1) * 0.05 * (1 - n / 40) : 0);
-  }
-  return y;
-}
-function synthDing(sr) {
-  const N = Math.ceil(1.1 * sr), y = new Float32Array(N);
-  const parts = [[1568, 0.55, 0.22], [3136, 0.32, 0.08], [4704, 0.2, 0.04], [2350, 0.4, 0.05]];
-  for (let n = 0; n < N; n++) {
-    const t = n / sr; let v = 0;
-    for (const [f, d, a] of parts) v += Math.sin(2 * Math.PI * f * t) * a * Math.exp(-t / d);
-    y[n] = v * Math.min(1, t / 0.002);
-  }
-  return y;
-}
-function synthStamp(sr) {
-  const N = Math.ceil(0.5 * sr), y = new Float32Array(N), lp = biquad('lp', 900, 0.8, sr);
-  let ph = 0;
-  for (let n = 0; n < N; n++) {
-    const t = n / sr, f = 70 + 90 * Math.exp(-t / 0.03);
-    ph += 2 * Math.PI * f / sr;
-    y[n] = Math.sin(ph) * Math.exp(-t / 0.12) * 0.55 + lp(Math.random() * 2 - 1) * Math.exp(-t / 0.025) * 0.5;
-  }
+  const S = samples(), N = Math.ceil(0.3 * sr), y = new Float32Array(N), rnd = mulberry32(seed >>> 0);
+  if (!S) return y;
+  const g1 = S.ticks[(rnd() * S.ticks.length) | 0], g2 = S.ticks[(rnd() * S.ticks.length) | 0];
+  addGrain(y, Math.round(0.02 * sr), S, g1.o, g1.len, 1.2, 0.22);
+  addGrain(y, Math.round((0.08 + rnd() * 0.04) * sr), S, g2.o, g2.len, 1.25, 0.12);
   return y;
 }
 
@@ -734,7 +606,7 @@ function runTask(gen, budget) {
 }
 
 if (typeof module !== 'undefined') {
-  module.exports = { W, H, S, BAS, DR, BALL_R, Z_RING, Z_SEAT, Z_REST, PHYS, LENGTHS, SNAP_HZ, FR, surfaceAt, rhoAt, profileZ, profileDZ,
-    makeSim, stepSim, runSim, findSim, simState, swapBalls, dramaScore, synthSim, synthMarker, synthWipe, synthPickup, synthPop,
-    synthDing, synthStamp, makeRoomIR, runTask, mulberry32, BANKS, SND };
+  module.exports = { BAS, DR, BALL_R, PHYS, basinFor, Z: () => ({ Z_RING, Z_SEAT, Z_REST }), LENGTHS, SNAP_HZ, FR, surfaceAt, rhoAt, profileZ, profileDZ,
+    makeSim, stepSim, runSim, findSim, simState, swapBalls, dramaScore, synthSim, synthPickup, makeRoomIR, runTask, mulberry32, SND,
+    setBasin, samples };
 }
