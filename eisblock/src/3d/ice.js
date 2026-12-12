@@ -210,6 +210,9 @@ export function makeIceMaterials(tex) {
     uTime: { value: 0 },
     uIceH: { value: 20 },        // Oberkante des Eises (Welt-y), damit der Frost von oben her aufklart
     uDims: { value: new THREE.Vector3(6, 14, 4) },   // halbe Breite, Höhe, halbe Tiefe (für milchige Kanten)
+    uHaze: { value: 0.18 },       // leichter milchiger Schleier im Eis: hebt den Block vom Hintergrund ab
+    uRim: { value: 0.28 },       // helle Kontur an den Rändern (Blickwinkel)
+    uEdge: { value: 1.05 },         // Stärke der weißen Kanten
   };
   const mk = (transparent) => {
   const mat = new THREE.MeshPhysicalMaterial({
@@ -227,7 +230,7 @@ export function makeIceMaterials(tex) {
       .replace('#include <project_vertex>', '#include <project_vertex>\nvIcePos = (modelMatrix * vec4(transformed, 1.0)).xyz; vIceLoc = transformed;');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
-        varying vec3 vIcePos; varying vec3 vIceLoc; uniform float uFrost, uFrostSeed, uWet, uGlow, uFlow, uSweep, uSweepI, uTime, uIceH; uniform vec3 uAcc, uDims;
+        varying vec3 vIcePos; varying vec3 vIceLoc; uniform float uFrost, uFrostSeed, uWet, uGlow, uFlow, uSweep, uSweepI, uTime, uIceH; uniform vec3 uAcc, uDims; uniform float uHaze, uRim, uEdge;
         float iceHash(vec3 p){ return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
         float iceNoise(vec3 p){ vec3 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
           return mix(mix(mix(iceHash(i), iceHash(i+vec3(1,0,0)), f.x), mix(iceHash(i+vec3(0,1,0)), iceHash(i+vec3(1,1,0)), f.x), f.y),
@@ -241,7 +244,7 @@ export function makeIceMaterials(tex) {
         float edgeMask(){ vec3 q = max(vec3(uDims.x - abs(vIceLoc.x), min(vIceLoc.y, uDims.y - vIceLoc.y), uDims.z - abs(vIceLoc.z)), 0.0);
           float a = min(q.x, min(q.y, q.z)), c = max(q.x, max(q.y, q.z)), b = q.x + q.y + q.z - a - c;
           float n = iceNoise(vIceLoc * 0.9 + uFrostSeed * 3.0);
-          return (1.0 - smoothstep(0.15, 1.35 + n * 0.8, b)) * (0.55 + 0.45 * n) * (1.0 - 0.55 * uWet); }`)
+          return clamp((1.0 - smoothstep(0.15, 1.35 + n * 0.8, b)) * (0.55 + 0.45 * n) * (1.0 - 0.45 * uWet) * uEdge, 0.0, 1.0); }`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         float fm = frostMask();
         roughnessFactor = mix(roughnessFactor, 0.5, max(fm, edgeMask() * 0.6));
@@ -263,17 +266,22 @@ export function makeIceMaterials(tex) {
           float gl = step(0.982, gh) * fm2 * (0.45 + 0.55 * sin(uTime * 5.0 + gh * 60.0));
           totalEmissiveRadiance += uAcc * fres * uGlow * 0.5 + mix(vec3(0.8, 0.92, 1.0), uAcc, 0.25) * (fm2 * (0.07 + 0.3 * fres) + max(gl, 0.0) * 1.4);
           float sw = exp(-pow((vIcePos.x * 0.6 + vIcePos.y * 0.8 - uSweep) / 2.2, 2.0)) * uSweepI;
-          totalEmissiveRadiance += vec3(0.75, 0.93, 1.0) * sw * (0.25 + fres * 1.4); }`)
+          totalEmissiveRadiance += vec3(0.75, 0.93, 1.0) * sw * (0.25 + fres * 1.4);
+          // helle Kontur: an flachen Blickwinkeln leuchtet Eis weißlich (hebt es vom Hintergrund ab)
+          float rim = pow(1.0 - clamp(abs(dot(normalize(vViewPosition), normal)), 0.0, 1.0), 3.0);
+          totalEmissiveRadiance += vec3(0.82, 0.93, 1.0) * rim * uRim; }`)
       .replace('#include <transmission_fragment>', `#include <transmission_fragment>
         { float fv = 1.0 - clamp(abs(dot(normalize(vViewPosition), normal)), 0.0, 1.0);
           vec3 frostCol = mix(vec3(0.78, 0.9, 1.0), uAcc, 0.22) * 0.42;
           totalDiffuse = mix(totalDiffuse, totalDiffuse * 0.4 + frostCol, frostMask() * (0.42 + 0.45 * fv));
           // Licht, das im Eis gestreut wird: kühles Weiß, an den Kanten kräftiger
           float em = edgeMask();
-          totalDiffuse = mix(totalDiffuse, totalDiffuse * 0.6 + vec3(0.62, 0.8, 0.95) * 0.34, em * 0.55);
-          totalDiffuse += vec3(0.5, 0.68, 0.85) * 0.035; }`);
+          totalDiffuse = mix(totalDiffuse, totalDiffuse * 0.55 + vec3(0.66, 0.82, 0.96) * 0.42, em * 0.62);
+          // milchiger Schleier: das Eis wirkt heller und kühler als der Hintergrund dahinter
+          float hz = clamp(uHaze * (0.3 + 1.6 * fv * fv), 0.0, 0.6);
+          totalDiffuse = totalDiffuse * (1.0 - hz) + vec3(0.6, 0.76, 0.92) * hz * 0.85; }`);
   };
-  mat.customProgramCacheKey = () => 'ice-v4' + (transparent ? 't' : '');
+  mat.customProgramCacheKey = () => 'ice-v5' + (transparent ? 't' : '');
   return mat;
   };
   const mat = mk(false), fadeMat = mk(true);

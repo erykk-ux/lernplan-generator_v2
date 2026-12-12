@@ -30,6 +30,8 @@ function defaults() {
     look: { phoneColor: 'graphit', customText: '📚', theme: 'nacht', drift: true, timer: true, mirror: false, quality: 'auto', fullscreen: true, autoHide: true },
     text: { show: true, prompt: '', running: '', done: '' },
     sound: { on: true, volume: 0.85, ambient: true, room: true },
+    // Auswahl im Vorführ-Modus: 'spin' = Leiste drehen (wie eine Kiste öffnen), 'manual' = selbst antippen
+    pick: { mode: 'spin', pool: ITEM_IDS.slice(), order: [] },
   };
 }
 function normalize(raw) {
@@ -42,6 +44,12 @@ function normalize(raw) {
       const dv = out[sec][k], v = src[k];
       if (typeof dv === typeof v) out[sec][k] = typeof v === 'string' ? v.slice(0, 60) : v;
     }
+  }
+  const pk = raw.pick;
+  if (pk && typeof pk === 'object') {
+    if (pk.mode === 'spin' || pk.mode === 'manual') out.pick.mode = pk.mode;
+    if (Array.isArray(pk.pool)) { const pool = [...new Set(pk.pool.filter((id) => ITEM_IDS.includes(id)))]; if (pool.length) out.pick.pool = pool; }
+    if (Array.isArray(pk.order)) out.pick.order = [...new Set(pk.order.filter((id) => out.pick.pool.includes(id)))].slice(0, MAX_ITEMS);
   }
   if (Array.isArray(raw.items)) out.items = [...new Set(raw.items.filter((id) => ITEM_IDS.includes(id)))].slice(0, MAX_ITEMS);
   out.session.minutes = clamp(Math.round(Number(out.session.minutes) || 25), 1, 240);
@@ -59,6 +67,7 @@ const Store = {
   del(k) { try { localStorage.removeItem(k); } catch (e) { /* egal */ } },
 };
 let settings = normalize(Store.get(STORE_KEY));
+const spinMode = () => settings.pick.mode === 'spin';
 let saveT = 0;
 function save() { clearTimeout(saveT); saveT = setTimeout(() => Store.set(STORE_KEY, settings), 250); }
 window.addEventListener('pagehide', () => { Store.set(STORE_KEY, settings); Session.persist(); });
@@ -265,6 +274,17 @@ const Synth = {
     g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(gain, t + 0.002); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.04);
     o.connect(g); this.out(g); o.start(t); o.stop(t + 0.05);
   },
+  // Dreh-Leiste: kurzes, trockenes Klicken (gefiltertes Rauschen statt Piepton)
+  click(gain = 0.05) {
+    if (!AudioEng.ok()) return;
+    const c = AudioEng.ctx, t = c.currentTime + 0.004;
+    const src = c.createBufferSource(), bp = c.createBiquadFilter(), g = c.createGain();
+    src.buffer = this.noiseBuf();
+    bp.type = 'bandpass'; bp.frequency.value = rand(2600, 3400); bp.Q.value = 2.2;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(gain, t + 0.0015); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.022);
+    src.connect(bp); bp.connect(g); this.out(g, rand(-0.06, 0.06));
+    src.start(t, Math.random() * 1.5, 0.03);
+  },
   // Handy vibriert – gedämpft, weil es im Eis steckt
   buzz(gain = 0.05) {
     if (!AudioEng.ok()) return;
@@ -320,7 +340,7 @@ const QUALITY = ['high', 'medium', 'low'];
 const MAX_PX = { high: 3.6e6, medium: 2.4e6, low: 1.4e6 };
 const Stage = {
   canvas: null, eng: null, host: null, ok: false,
-  level: 0, perf: [], skip: 30, acc: 0, lastT: 0, rendered: false,
+  level: 0, perf: [], skip: 30, acc: 0, lastT: 0, rendered: false, smoothUntil: 0,
   init() {
     if (!window.Ice3D) throw new Error('3D-Teil fehlt');
     this.canvas = document.createElement('canvas');
@@ -353,7 +373,7 @@ const Stage = {
     const e = this.eng;
     this.acc += dt;
     // im ruhigen Schmelzen reichen 30 Bilder pro Sekunde (schont den Akku)
-    const steady = (e.mode === 'frozen' && !e.busy && !Slide.dragging) || e.mode === 'free';
+    const steady = ((e.mode === 'frozen' && !e.busy && !Slide.dragging) || e.mode === 'free') && t > this.smoothUntil;
     if (steady && this.acc < 1 / 30 - 0.004) { this.rendered = false; return; }
     // automatische Qualität: Abstand zum nächsten Bild nach einem gezeichneten Bild
     if (this.rendered && this.lastT && settings.look.quality === 'auto') {
@@ -381,6 +401,7 @@ function loop(t) {
     Session.update();
     Demo.update(t);
     Hold.update(t);
+    Reel.update(t);
     Ambient.update(dt);
     Stage.frame(t, dt);
   } catch (e) { console.error(e); }
@@ -411,16 +432,17 @@ function itemPhrase(ids) {
   return acc.slice(0, -1).join(', ') + ' und ' + acc[acc.length - 1];
 }
 const AUTO_TEXT = {
-  prompt: () => `Friere ${itemPhrase(currentItems())} ein und lock in`,
-  running: () => 'Locked in – bis das Eis geschmolzen ist',
+  prompt: () => (spinMode() && !Reel.result && Session.state === 'idle' ? 'Dreh, was eingefroren wird' : `Friere ${itemPhrase(currentItems())} ein und lock in`),
+  running: () => 'leer lassen = nur Eis & Timer',
   done: () => 'Geschafft! Das Eis ist geschmolzen.',
 };
+// was gerade im Lichtkegel liegt (vor dem Start) bzw. im Eis steckt
+function idleItems() { return spinMode() ? (Reel.result ? [Reel.result] : []) : settings.items; }
 function currentItems() {
-  const s = Session.state;
-  return s === 'idle' ? settings.items : Stage.eng.items;
+  return Session.state === 'idle' ? idleItems() : Stage.eng.items;
 }
 const HUD = {
-  el: null, preview: false, promptT: 0, shown: '',
+  el: null, preview: false, promptT: 0, shown: null, k: 1, focus: false, followT: 0,
   place(host, preview) { this.preview = preview; host.appendChild(this.el); this.layout(); },
   layout() {
     if (!this.el || !Stage.ok) return;
@@ -430,37 +452,67 @@ const HUD = {
     this.el.style.setProperty('--u', u.toFixed(3) + 'px');
     if (this.preview) {
       const pv = $('#pvFrame');
-      const k = pv.clientWidth / w;
-      Object.assign(this.el.style, { width: w + 'px', height: h + 'px', transform: `scale(${k})` });
-    } else Object.assign(this.el.style, { width: '', height: '', transform: '' });
-    // Bühne = Bereich zwischen Text oben und Timer unten
+      this.k = pv.clientWidth / w;
+      Object.assign(this.el.style, { width: w + 'px', height: h + 'px', transform: `scale(${this.k})` });
+    } else { this.k = 1; Object.assign(this.el.style, { width: '', height: '', transform: '' }); }
+    // Bühne = Bereich zwischen Text oben und Timer unten. Im Fokus (Eis steht) ist dieser
+    // Bereich viel größer – die Kamera fährt dann von selbst näher heran.
     const mid = $('#hudMid');
     const top = mid.offsetTop, mh = mid.offsetHeight;
-    Stage.eng.setFrame({ yc: clamp((top + mh / 2) / h, 0.2, 0.7), fillH: clamp(mh * 0.84 / h, 0.18, 0.8), fillW: land ? 0.5 : 0.78 });
+    const f = this.focus;
+    Stage.eng.setFrame({ yc: clamp((top + mh / 2) / h, 0.2, 0.7), fillH: clamp(mh * (f ? 0.9 : 0.84) / h, 0.18, f ? 0.86 : 0.8), fillW: land ? (f ? 0.6 : 0.5) : (f ? 0.9 : 0.78) });
+    Reel.render();
+  },
+  // Zustand nur fürs Aussehen (die Vorschau nutzt das auch ohne echte Session)
+  show(s) {
+    if (this.el.dataset.state !== s) this.el.dataset.state = s;
+    this.el.classList.toggle('spin', spinMode());
+    this.el.classList.toggle('can-add', Session.state === 'running' && Reel.canAdd());
+    this.prompt();
+    this.applyFocus();
   },
   setState(s) {
-    this.el.dataset.state = s;
     $('#done').hidden = s !== 'done';
-    this.prompt();
+    if (s !== 'running') Peek.reset();
+    this.show(s);
     Tray.sync();
     Corners.update();
     syncSetupLocks();
   },
+  // Fokus: sobald eingefroren wird, verschwinden Leiste, Schieber und Text – nur Eis und Timer bleiben
+  applyFocus() {
+    const st = this.el.dataset.state;
+    const f = (st === 'freezing' || st === 'running' || st === 'ending') && !(st === 'running' && Peek.on);
+    if (f === this.focus) return;
+    this.focus = f;
+    this.el.classList.toggle('focus', f);
+    this.follow();
+  },
+  // während die Leisten auf- und zuklappen: Bildausschnitt mitführen
+  follow(ms = 950) {
+    const end = nowMs() + ms;
+    Stage.smoothUntil = end + 1800;
+    cancelAnimationFrame(this.followT);
+    const step = () => { this.layout(); if (nowMs() < end) this.followT = requestAnimationFrame(step); };
+    step();
+  },
   prompt() {
-    const st = Session.state, T = settings.text;
+    const st = this.el.dataset.state, T = settings.text;
     let txt;
-    if (st === 'idle' || st === 'freezing') txt = T.prompt.trim() || AUTO_TEXT.prompt();
-    else if (st === 'running') txt = T.running.trim() || AUTO_TEXT.running();
-    else txt = Session.early ? 'Früher aufgehört – das Eis ist zersprungen.' : (T.done.trim() || AUTO_TEXT.done());
-    this.el.classList.toggle('no-text', !T.show);
+    if (st === 'idle') txt = T.prompt.trim() || AUTO_TEXT.prompt();
+    else if (st === 'done') txt = Session.early ? 'Früher aufgehört – das Eis ist zersprungen.' : (T.done.trim() || AUTO_TEXT.done());
+    else txt = T.running.trim();                       // leer = kein Text, nur Eis & Timer
+    if (!T.show) txt = '';
     if (txt === this.shown) return;
     const p = $('#prompt');
-    const first = !this.shown;
+    const first = this.shown == null;
     this.shown = txt;
     clearTimeout(this.promptT);
-    if (first) { p.textContent = txt; this.layout(); return; }
+    const put = () => { if (txt) p.textContent = txt; p.classList.toggle('swap', !txt); this.el.classList.toggle('no-text', !txt); this.follow(); };
+    if (first) { put(); return; }
     p.classList.add('swap');
-    this.promptT = setTimeout(() => { p.textContent = txt; p.classList.remove('swap'); this.layout(); }, 300);
+    if (!txt) this.el.classList.add('no-text');
+    this.promptT = setTimeout(put, txt ? 300 : 450);
   },
   theme() {
     const th = THEMES[settings.look.theme];
@@ -573,7 +625,10 @@ const Hold = {
   },
   up() {
     if (!this.active) return;
+    // lange genug gehalten, aber noch kein Bild dazwischen (langsames Gerät): trotzdem beenden
+    if (nowMs() - this.t0 >= this.dur) { this.update(this.t0 + this.dur); return; }
     this.active = false;
+    Peek.touch();
     this.fill.style.transition = 'transform .3s ease-out';
     this.fill.style.transform = 'scaleX(0)';
   },
@@ -598,7 +653,7 @@ const Thumbs = {
       const res = Stage.eng.thumbs(ids || ITEM_IDS, { size: 168 });
       Object.assign(this.urls, res);
     } catch (e) { console.warn(e); }
-    Tray.build(); renderItemGrid();
+    Tray.build(); renderItemGrid(); Reel.refreshPics();
   },
   later(ids, ms = 450) {
     clearTimeout(this.t);
@@ -653,7 +708,7 @@ const Tray = {
       return;
     }
     const r = e.addItem(id);
-    if (r === 'ok') { this.flash(id, 'pop'); Session.added++; this.sync(); HUD.prompt(); Session.persist(); }
+    if (r === 'ok') { this.flash(id, 'pop'); Session.added++; this.sync(); HUD.prompt(); Session.persist(); if (Peek.on) Peek.later(2600); }
     else if (r === 'busy') toast('Einen Moment – das Eis friert noch.');
     else if (r === 'full') { toast(`Mehr passt nicht in den Block (max. ${MAX_ITEMS}).`); this.flash(id, 'shake'); }
   },
@@ -669,9 +724,219 @@ function toggleItem(id) {
   afterItems();
 }
 function afterItems() {
-  if (Session.state === 'idle' && !Demo.on && Stage.ok) Stage.eng.setItems(settings.items);
-  Tray.sync(); renderItemGrid(); HUD.prompt(); syncPlaceholders();
+  if (Session.state === 'idle' && !Demo.on && Stage.ok) Stage.eng.setItems(idleItems());
+  Tray.sync(); renderItemGrid(); HUD.show(HUD.el.dataset.state); syncPlaceholders();
 }
+// wartet, bis die 3D-Bühne wieder im Ruhezustand ist (z. B. nach dem Zurücksetzen)
+function whenIdle(fn, tries = 300) {
+  if (Stage.eng.mode === 'idle') { fn(); return; }
+  if (tries > 0) setTimeout(() => whenIdle(fn, tries - 1), 100);
+}
+
+// ---------- Dreh-Leiste: ziehen → dreht sich aus → bleibt auf einem Gegenstand stehen ----------
+// Farben wie Seltenheits-Stufen: je seltener, desto weniger Karten in der Leiste
+const RARE = { phone: '#eb4b4b', controller: '#d32ce6', headphones: '#8847ff', watch: '#8847ff', remote: '#4b69ff', choco: '#4b69ff', can: '#4b69ff', keys: '#4b69ff', custom: '#e4ae39' };
+const RARE_W = { '#4b69ff': 1, '#8847ff': 0.72, '#d32ce6': 0.5, '#eb4b4b': 0.36, '#e4ae39': 0.28 };
+// was beim nächsten Dreh herauskommt: festgelegte Reihenfolge, sonst Zufall (nie doppelt im Eis)
+function pickResult() {
+  const inIce = Session.state === 'idle' ? [] : Stage.eng.items;
+  const cands = settings.pick.pool.filter((id) => !inIce.includes(id));
+  if (!cands.length) return null;
+  const want = settings.pick.order[inIce.length];
+  if (want && cands.includes(want)) return want;
+  return cands[Math.floor(Math.random() * cands.length)];
+}
+function randomCard() {
+  const pool = settings.pick.pool;
+  let sum = 0;
+  for (const id of pool) sum += RARE_W[RARE[id]] || 1;
+  let r = Math.random() * sum;
+  for (const id of pool) { r -= RARE_W[RARE[id]] || 1; if (r <= 0) return id; }
+  return pool[pool.length - 1];
+}
+const Reel = {
+  N: 160, C: 80, el: null, win: null, track: null, ids: [], x: 80, drag: null, spin: null, result: null, pending: false,
+  lastIdx: 80, lastTick: 0, timers: [],
+  init() {
+    this.el = $('#reel'); this.win = $('#reelWin'); this.track = $('#reelTrack');
+    const el = this.win;
+    el.addEventListener('pointerdown', (e) => {
+      if (e.button > 0 || this.spin || this.drag || !this.canSpin()) return;
+      AudioEng.unlock(); Peek.touch();
+      el.setPointerCapture(e.pointerId);
+      this.drag = { id: e.pointerId, cx: e.clientX, x0: this.x, moved: false, s: [{ t: nowMs(), x: this.x }] };
+      this.el.classList.add('grab');
+    });
+    el.addEventListener('pointermove', (e) => {
+      const d = this.drag;
+      if (!d || e.pointerId !== d.id) return;
+      const dir = settings.look.mirror ? -1 : 1;
+      const dx = (e.clientX - d.cx) * dir / (HUD.k || 1);
+      if (Math.abs(dx) > 6) d.moved = true;
+      this.x = clamp(d.x0 - dx / this.pitch(), 12, this.N - 12);
+      const t = nowMs();
+      d.s.push({ t, x: this.x });
+      while (d.s.length > 2 && t - d.s[0].t > 110) d.s.shift();
+      this.render();
+    });
+    const up = (e) => {
+      const d = this.drag;
+      if (!d || e.pointerId !== d.id) return;
+      this.drag = null; this.el.classList.remove('grab');
+      const a = d.s[0], b = d.s[d.s.length - 1], dt = (nowMs() - a.t) / 1000;
+      // Schwung beim Loslassen (Karten pro Sekunde). Antippen = Standard-Schwung nach links
+      const v = d.moved && dt > 0.01 ? (b.x - a.x) / Math.max(dt, 0.03) : 0;
+      this.start(v);
+    };
+    el.addEventListener('pointerup', up);
+    el.addEventListener('pointercancel', up);
+  },
+  pitch() {
+    const c = this.track.children;
+    return c.length > 1 ? (c[1].offsetLeft - c[0].offsetLeft) || 1 : 1;
+  },
+  cardHTML(id) {
+    return `<div class="rc" style="--rc:${RARE[id] || '#4b69ff'}" data-id="${id}"><div class="rc-pic">${itemPic(id)}</div><span>${esc(itemLabel(id))}</span></div>`;
+  },
+  // neue Leiste; die Karten rund um die Markierung bleiben dabei, damit nichts springt
+  build(keep) {
+    const old = this.ids, ids = [];
+    for (let i = 0; i < this.N; i++) ids.push(randomCard());
+    let x = this.C;
+    if (keep && old.length) {
+      const c = Math.round(this.x), off = this.x - c;
+      for (let k = -8; k <= 8; k++) if (old[c + k]) ids[this.C + k] = old[c + k];
+      x = this.C + off;
+    }
+    this.ids = ids; this.x = x; this.lastIdx = Math.round(x);
+    this.track.innerHTML = ids.map((id) => this.cardHTML(id)).join('');
+    this.render();
+  },
+  refreshPics() { if (this.ids.length) { this.track.innerHTML = this.ids.map((id) => this.cardHTML(id)).join(''); this.render(); } },
+  reset() {
+    for (const t of this.timers) clearTimeout(t);
+    this.timers = [];
+    this.spin = null; this.drag = null; this.result = null; this.pending = false;
+    this.el.classList.remove('spinning', 'landed', 'away', 'grab');
+    this.build(false);
+  },
+  render() {
+    if (!this.track || !this.ids.length) return;
+    const P = this.pitch(), cw = this.track.children[0].offsetWidth;
+    const tx = this.win.clientWidth / 2 - (this.x * P + cw / 2);
+    this.track.style.transform = `translate3d(${tx.toFixed(1)}px,0,0)`;
+  },
+  canAdd() {
+    if (!spinMode() || !Stage.ok) return false;
+    const e = Stage.eng;
+    return e.items.length < MAX_ITEMS && settings.pick.pool.some((id) => !e.items.includes(id));
+  },
+  canSpin() {
+    if (!spinMode() || Demo.on || this.pending) return false;
+    if (!Live.active) return false;
+    const st = Session.state;
+    if (st === 'idle') return true;
+    return st === 'running' && Peek.on && this.canAdd() && !Stage.eng.busy;
+  },
+  busy() { return !!(this.drag || this.spin || this.pending); },
+  // per Taste oder Antippen: Standard-Schwung
+  kick() { if (!this.spin && !this.drag && this.canSpin()) { AudioEng.unlock(); this.start(0); } },
+  start(v, cb) {
+    const id = pickResult();
+    if (!id) { toast('Alles aus der Leiste steckt schon im Eis.'); return false; }
+    const sign = v ? Math.sign(v) : 1;
+    let sp = Math.abs(v);
+    if (sp < 7) sp = rand(14, 18);
+    sp = Math.min(sp, 46);
+    const dist = clamp(sp * 2.1, 28, 62);
+    const D = clamp(3 * dist / sp, 4.8, 7.6);                 // Startgeschwindigkeit ≈ Schwung beim Loslassen
+    const ti = clamp(Math.round(this.x + sign * dist), 6, this.N - 6);
+    this.ids[ti] = id;
+    const card = this.track.children[ti];
+    card.outerHTML = this.cardHTML(id);
+    this.spin = { t0: nowMs(), D: D * 1000, x0: this.x, x1: ti + rand(-0.36, 0.36), ti, id, cb };
+    this.el.classList.add('spinning');
+    this.el.classList.remove('landed', 'away');
+    Peek.touch();
+    return true;
+  },
+  update(t) {
+    const s = this.spin;
+    if (!s) return;
+    const p = clamp((t - s.t0) / s.D, 0, 1);
+    const e = 1 - Math.pow(1 - p, 3);
+    this.x = s.x0 + (s.x1 - s.x0) * e;
+    this.render();
+    // leises Klicken, wenn eine Karte über die Markierung läuft
+    const idx = Math.round(this.x);
+    if (idx !== this.lastIdx) {
+      this.lastIdx = idx;
+      if (t - this.lastTick > 30) { this.lastTick = t; Synth.click(0.12 + 0.06 * (1 - e)); }
+    }
+    if (p >= 1) this.land();
+  },
+  land() {
+    const s = this.spin;
+    this.spin = null;
+    this.pending = true;
+    this.el.classList.remove('spinning');
+    this.el.classList.add('landed');
+    const c = this.track.children[s.ti];
+    if (c) c.classList.add('win');
+    Synth.chime(0.045);
+    Peek.touch();
+    if (s.cb) { s.cb(s.id); return; }
+    this.later(850, () => this.use(s.id));
+  },
+  later(ms, fn) { this.timers.push(setTimeout(fn, ms)); },
+  // nach einem Dreh während der Session: Leiste für den nächsten Dreh bereitmachen
+  rearm() {
+    if (!this.el.classList.contains('landed') || this.busy()) return;
+    this.el.classList.remove('landed', 'away');
+    this.build(true);
+  },
+  // Ergebnis verwenden: vor dem Start → in den Lichtkegel und einfrieren; während der Session → dazulegen
+  use(id) {
+    const e = Stage.eng;
+    this.el.classList.add('away');
+    if (Session.state === 'idle') {
+      this.result = id;
+      e.setItems([id]);
+      Synth.swell(0.7, 0.045);
+      HUD.prompt(); renderItemGrid();
+      this.later(1500, () => {
+        this.pending = false;
+        if (Session.state === 'idle' && this.result === id) Session.start([id]);
+      });
+    } else if (Session.state === 'running') {
+      const r = e.addItem(id);
+      if (r === 'ok') { Session.added++; Tray.sync(); Session.persist(); }
+      else toast('Einen Moment – das Eis friert noch.');
+      this.later(900, () => { this.pending = false; Peek.later(1400); });
+    } else this.pending = false;
+  },
+};
+
+// Antippen während der Session: Bedienelemente kurz einblenden (sonst nur Eis & Timer)
+const Peek = {
+  on: false, t: 0,
+  show() {
+    if (Session.state !== 'running' || Demo.on) return;
+    this.on = true;
+    Reel.rearm();
+    HUD.show('running');
+    this.later(5000);
+  },
+  touch() { if (this.on) this.later(5000); },
+  later(ms) { clearTimeout(this.t); this.t = setTimeout(() => this.hide(), ms); },
+  hide() {
+    if (!this.on) return;
+    if (Hold.active || Reel.busy()) { this.later(1500); return; }
+    this.on = false;
+    HUD.show(HUD.el.dataset.state);
+  },
+  reset() { clearTimeout(this.t); this.on = false; },
+};
 
 // Knöpfe in den Ecken: blenden sich während der Session aus
 const Corners = {
@@ -689,11 +954,12 @@ const Corners = {
 // ---------- Session: einfrieren → Timer → schmelzen → frei -------------------
 const Session = {
   state: 'idle', dur: 0, speed: 1, startAt: 0, notes: 0, nextNote: 0, added: 0, early: false, done: 0, resumeAt: null,
-  start() {
+  start(ids) {
     if (this.state !== 'idle' || Demo.on || !Stage.ok) return false;
     const e = Stage.eng;
-    if (!settings.items.length) { toast('Wähle unten aus, was eingefroren wird.'); return false; }
-    e.setItems(settings.items);
+    ids = ids || settings.items;
+    if (!ids.length) { toast(spinMode() ? 'Zieh zuerst unten an der Leiste.' : 'Wähle unten aus, was eingefroren wird.'); return false; }
+    e.setItems(ids);
     if (!e.freeze()) return false;
     this.dur = settings.session.minutes * 60000; this.speed = settings.session.speed;
     this.notes = 0; this.added = 0; this.early = false; this.done = 0;
@@ -715,7 +981,7 @@ const Session = {
       Store.del(RUN_KEY);
       showDone(this.early);
       HUD.setState('done');
-    } else if (name === 'add-in') Tray.sync();
+    } else if (name === 'add-in') { Tray.sync(); HUD.show(HUD.el.dataset.state); }
   },
   elapsed() { return clamp((Date.now() - this.startAt) * this.speed, 0, this.dur); },
   update() {
@@ -752,14 +1018,16 @@ const Session = {
   fresh() {
     if (this.state !== 'done' && this.state !== 'ending') return;
     const e = Stage.eng;
-    // was zuletzt im Eis war, ist beim nächsten Mal wieder dabei
-    if (e.items.length) settings.items = e.items.slice(0, MAX_ITEMS);
+    // Antippen: was zuletzt im Eis war, ist beim nächsten Mal wieder dabei. Drehen: Lichtkegel wird leer
+    if (!spinMode() && e.items.length) settings.items = e.items.slice(0, MAX_ITEMS);
     save();
     e.reset();
     this.state = 'idle'; this.early = false; this.nextNote = 0;
     Slide.set(0);
+    Reel.reset();
     HUD.setState('idle');
     afterItems();
+    if (spinMode()) whenIdle(() => { if (this.state === 'idle' && !Reel.result && !Demo.on) Stage.eng.setItems([]); });
   },
   persist() {
     if (this.state !== 'running') return;
@@ -768,9 +1036,10 @@ const Session = {
   // nach dem Neuladen: Eis sofort wieder einfrieren (ohne Töne) und weiterlaufen lassen
   resume(s) {
     const e = Stage.eng;
-    settings.items = s.items.filter((id) => ITEM_IDS.includes(id)).slice(0, MAX_ITEMS);
-    if (!settings.items.length) return false;
-    e.hardReset(); e.setItems(settings.items);
+    const ids = s.items.filter((id) => ITEM_IDS.includes(id)).slice(0, MAX_ITEMS);
+    if (!ids.length) return false;
+    if (!spinMode()) settings.items = ids;
+    e.hardReset(); e.setItems(ids);
     AudioEng.mute++;
     try {
       for (let i = 0; i < 6; i++) e.tick(0.05);
@@ -782,7 +1051,7 @@ const Session = {
     this.notes = s.notes || 0; e.setNotes(this.notes);
     e.setMelt(this.elapsed() / this.dur);
     for (let i = 0; i < 30; i++) e.tick(0.05);
-    afterItems();
+    Tray.sync(); renderItemGrid();
     return true;
   },
 };
@@ -817,15 +1086,35 @@ const Demo = {
   async run(kind) {
     if (Session.state !== 'idle') { toast('Gerade läuft eine Session.'); return; }
     if (this.on) { this.stop(); return; }
-    if (!settings.items.length) { toast('Wähle zuerst aus, was eingefroren wird.'); return; }
+    const spin = spinMode();
+    if (!spin && !settings.items.length) { toast('Wähle zuerst aus, was eingefroren wird.'); return; }
     AudioEng.unlock();
     const e = Stage.eng, tok = ++this.tok;
     const alive = () => tok === this.tok;
     this.on = true; this.syncBtns();
     try {
-      e.setItems(settings.items);
-      await sleep(80);
+      let ids = settings.items;
+      if (spin) {
+        // Vorschau der Dreh-Leiste: dreht von selbst und bleibt auf dem Ergebnis stehen
+        Reel.reset(); e.setItems([]); HUD.show('idle');
+        if (kind === 'shatter') ids = [pickResult()];
+        else {
+          await sleep(500);
+          if (!alive()) return;
+          const id = await new Promise((res) => { if (!Reel.start(rand(16, 22), res)) res(null); });
+          if (!alive() || !id) return;
+          await sleep(650);
+          if (!alive()) return;
+          Reel.el.classList.add('away');
+          Reel.result = id; HUD.prompt();
+          Synth.swell(0.7, 0.045);
+          ids = [id];
+        }
+      }
+      e.setItems(ids);
+      await sleep(spin && kind !== 'shatter' ? 1300 : 80);
       if (!alive() || !e.freeze()) return;
+      HUD.show('freezing');
       if (!(await waitEvent('frozen')) || !alive()) return;
       await sleep(kind === 'shatter' ? 1300 : 700);
       if (!alive()) return;
@@ -843,21 +1132,22 @@ const Demo = {
       e.reset();
       await sleep(1400);
     } finally {
-      if (alive()) { this.on = false; this.melt = null; this.syncBtns(); afterItems(); }
+      if (alive()) { this.on = false; this.melt = null; Reel.reset(); this.syncBtns(); afterItems(); }
     }
   },
   update(t) {
     if (!this.melt) return;
     const p = clamp((t - this.melt.t0) / this.melt.dur, 0, 1);
     Stage.eng.setMelt(p);
-    if (Stage.eng.mode === 'frozen') { Timer.show((1 - p) * settings.session.minutes * 60000, 1 - p); HUD.el.dataset.state = 'running'; }
-    if (p >= 1) { this.melt = null; HUD.el.dataset.state = 'ending'; }
+    if (Stage.eng.mode === 'frozen') { Timer.show((1 - p) * settings.session.minutes * 60000, 1 - p); HUD.show('running'); }
+    if (p >= 1) { this.melt = null; HUD.show('ending'); }
   },
   stop() {
     this.tok++; this.on = false; this.melt = null;
     AudioEng.stopAll();
     for (const w of waiters.splice(0)) w.res(false);
     if (Stage.ok) { Stage.eng.hardReset(); }
+    Reel.reset();
     this.syncBtns(); afterItems();
   },
   syncBtns() {
@@ -865,7 +1155,7 @@ const Demo = {
     $('#pvDemo').textContent = this.on ? '■ Stopp' : '▶ Ablauf im Zeitraffer';
     $('#pvDemo').disabled = run;
     $('#pvShatter').disabled = run || this.on;
-    if (HUD.el) HUD.el.dataset.state = this.on ? 'freezing' : Session.state;
+    if (HUD.el && !this.on) HUD.show(Session.state);
   },
 };
 
@@ -898,12 +1188,14 @@ const Live = {
     HUD.place(this.el, false);
     WakeLock.on();
     this.applyLook();
+    if (Session.state === 'idle' && !Reel.busy()) Reel.reset();
     HUD.setState(Session.state);
     Stage.fit();
     setTimeout(() => { if (this.active) Stage.fit(); }, 600);
   },
   exit() {
     if (Hold.active) Hold.up();
+    Peek.reset();
     this.active = false;
     this.el.classList.remove('clean');
     this.el.hidden = true; $('#setup').hidden = false;
@@ -962,13 +1254,55 @@ function fitPreview() {
   Stage.fit();
 }
 function renderItemGrid() {
-  const run = Session.state !== 'idle';
+  const run = Session.state !== 'idle', P = settings.pick, spin = P.mode === 'spin';
   $('#itemGrid').innerHTML = ITEMS.map((d) => {
     const i = settings.items.indexOf(d.id);
     return `<button type="button" class="item${i >= 0 ? ' on' : ''}" data-id="${d.id}" ${run ? 'disabled' : ''}>${itemPic(d.id)}<span>${esc(itemLabel(d.id))}</span><b class="num">${i + 1}</b></button>`;
   }).join('');
-  $('#phoneColorField').style.display = settings.items.includes('phone') ? '' : 'none';
-  $('#customField').style.display = settings.items.includes('custom') ? '' : 'none';
+  // Drehen: was in der Leiste mitläuft (an/aus) …
+  $('#poolGrid').innerHTML = ITEMS.map((d) => {
+    const on = P.pool.includes(d.id);
+    return `<button type="button" class="item rare${on ? ' on' : ''}" data-id="${d.id}" style="--rc:${RARE[d.id]}">${itemPic(d.id)}<span>${esc(itemLabel(d.id))}</span><b class="num">✓</b></button>`;
+  }).join('');
+  // … und was herauskommt: Zufall oder feste Reihenfolge (1. Dreh, 2. Dreh, …)
+  $('#resultGrid').innerHTML = `<button type="button" class="item dice${P.order.length ? '' : ' on'}" data-id="random"><i class="emo">🎲</i><span>Zufall</span><b class="num">✓</b></button>` +
+    P.pool.map((id) => {
+      const i = P.order.indexOf(id);
+      return `<button type="button" class="item${i >= 0 ? ' on' : ''}" data-id="${id}">${itemPic(id)}<span>${esc(itemLabel(id))}</span><b class="num">${i + 1}</b></button>`;
+    }).join('');
+  const names = P.order.map((id, i) => `${i + 1}. Dreh: <b>${esc(itemLabel(id))}</b>`);
+  $('#resultHint').innerHTML = P.order.length
+    ? names.join(' · ') + (P.order.length < MAX_ITEMS ? ' · danach Zufall' : '')
+    : 'Die Leiste bleibt zufällig auf einer Sache aus der Leiste stehen.';
+  $('#pickSpin').hidden = !spin; $('#pickManual').hidden = spin;
+  const has = (id) => (spin ? P.pool.includes(id) : settings.items.includes(id));
+  $('#phoneColorField').style.display = has('phone') ? '' : 'none';
+  $('#customField').style.display = has('custom') ? '' : 'none';
+}
+function togglePool(id) {
+  const P = settings.pick, i = P.pool.indexOf(id);
+  if (i >= 0) {
+    if (P.pool.length <= 1) { toast('Mindestens eine Sache muss in der Leiste sein.'); return; }
+    P.pool.splice(i, 1);
+    P.order = P.order.filter((x) => x !== id);
+  } else P.pool = ITEM_IDS.filter((x) => x === id || P.pool.includes(x));
+  save(); Synth.tick(); afterPick();
+}
+function toggleOrder(id) {
+  const P = settings.pick;
+  if (id === 'random') P.order = [];
+  else {
+    const i = P.order.indexOf(id);
+    if (i >= 0) P.order.splice(i, 1);
+    else if (P.order.length >= MAX_ITEMS) { toast(`Höchstens ${MAX_ITEMS} Drehs lassen sich festlegen.`); return; }
+    else P.order.push(id);
+  }
+  save(); Synth.tick(); renderItemGrid();
+}
+// Leiste neu mischen, wenn sich Modus oder Inhalt ändern (nur vor dem Start)
+function afterPick() {
+  if (Session.state === 'idle' && !Demo.on && !Reel.busy()) Reel.reset();
+  afterItems();
 }
 function renderSwatches() {
   $('#phoneSw').innerHTML = Object.entries(Ice3D.PHONE_COLORS).map(([id, c]) =>
@@ -1024,6 +1358,7 @@ function afterChange(path) {
   if (path === 'look.timer') HUD.el.classList.toggle('no-timer', !L.timer);
   if (path === 'look.customText') { e.setOptions({ customText: L.customText || '✨' }); Thumbs.later(['custom']); HUD.prompt(); renderItemGrid(); }
   if (path.startsWith('text.')) HUD.prompt();
+  if (path === 'pick.mode') afterPick();
 }
 function bindUI() {
   for (const el of $$('[data-setting]')) {
@@ -1044,6 +1379,8 @@ function bindUI() {
   });
   $('#minCustom').addEventListener('blur', () => syncControls());
   $('#itemGrid').addEventListener('click', (ev) => { const b = ev.target.closest('.item'); if (b && !b.disabled) toggleItem(b.dataset.id); });
+  $('#poolGrid').addEventListener('click', (ev) => { const b = ev.target.closest('.item'); if (b) togglePool(b.dataset.id); });
+  $('#resultGrid').addEventListener('click', (ev) => { const b = ev.target.closest('.item'); if (b) toggleOrder(b.dataset.id); });
   $('#phoneSw').addEventListener('click', (ev) => {
     const b = ev.target.closest('.swatch'); if (!b) return;
     settings.look.phoneColor = b.dataset.c; save(); renderSwatches();
@@ -1064,7 +1401,7 @@ function bindUI() {
     if (!ok) return;
     settings = defaults(); Store.set(STORE_KEY, settings);
     renderSwatches(); syncControls(); AudioEng.apply(); applyAll();
-    Stage.setLevel(0); fitPreview(); afterItems(); Thumbs.later();
+    Stage.setLevel(0); fitPreview(); afterPick(); Thumbs.later();
     toast('Zurückgesetzt');
   });
   $('#sndTest').addEventListener('click', async () => {
@@ -1085,9 +1422,13 @@ function bindUI() {
   $('#gear').addEventListener('click', () => Live.exit());
   $('#vFull').addEventListener('click', () => { if (isFS()) exitFS(); else requestFS(); });
   $('#vSound').addEventListener('click', () => { settings.sound.on = !settings.sound.on; save(); syncControls(); AudioEng.apply(); Live.applyLook(); toast(settings.sound.on ? 'Ton an' : 'Ton aus'); });
-  Slide.init(); Hold.init();
+  Slide.init(); Hold.init(); Reel.init();
   const live = $('#live');
-  live.addEventListener('pointerdown', () => Corners.show());
+  live.addEventListener('pointerdown', (ev) => {
+    Corners.show();
+    // im Fokus: irgendwo antippen → Bedienelemente kurz zurück
+    if (Session.state === 'running') { if (!Peek.on) { if (!ev.target.closest('button')) Peek.show(); } else Peek.touch(); }
+  });
   live.addEventListener('click', (ev) => { const b = ev.target.closest('button'); if (b) b.blur(); });
   live.addEventListener('touchmove', (ev) => { if (!ev.target.closest('.tray')) ev.preventDefault(); }, { passive: false });
   document.addEventListener('gesturestart', (ev) => { if (Live.active) ev.preventDefault(); });
@@ -1109,11 +1450,14 @@ function bindUI() {
     const k = ev.key.toLowerCase(), st = Session.state;
     if (k === ' ' || k === 'enter') {
       ev.preventDefault();
-      if (st === 'idle') Slide.auto(); else if (st === 'done') Session.fresh();
-    } else if (k === '+' || k === '=' || k === 'arrowup') { if (st === 'idle') stepMinutes(1); }
+      if (st === 'idle') { if (spinMode()) Reel.kick(); else Slide.auto(); }
+      else if (st === 'running') { if (Peek.on) Peek.hide(); else Peek.show(); }
+      else if (st === 'done') Session.fresh();
+    }
+    else if (k === 'n') { if (st === 'running' && spinMode()) { Peek.show(); Reel.kick(); } } else if (k === '+' || k === '=' || k === 'arrowup') { if (st === 'idle') stepMinutes(1); }
     else if (k === '-' || k === 'arrowdown') { if (st === 'idle') stepMinutes(-1); }
-    else if (/^[1-9]$/.test(k)) { const d = ITEMS[Number(k) - 1]; if (d) Tray.tap(d.id); }
-    else if (k === 'x') { if (!ev.repeat) Hold.down(); }
+    else if (/^[1-9]$/.test(k)) { const d = ITEMS[Number(k) - 1]; if (d && !spinMode()) Tray.tap(d.id); }
+    else if (k === 'x') { if (!ev.repeat) { Peek.show(); Hold.down(); } }
     else if (k === 'r') { if (st === 'done') Session.fresh(); }
     else if (k === 'escape') { if (!isFS()) Live.exit(); }
     else if (k === 'm') { $('#vSound').click(); }
@@ -1134,7 +1478,7 @@ async function reviewMode(q) {
   if (QUALITY.includes(q.get('q'))) { settings.look.quality = q.get('q'); Stage.setLevel(QUALITY.indexOf(q.get('q'))); }
   const ids = (q.get('items') || 'phone').split(',').filter((id) => ITEM_IDS.includes(id)).slice(0, MAX_ITEMS);
   settings.items = ids.length ? ids : ['phone'];
-  settings.sound.on = false;
+  settings.sound.on = false; settings.pick.mode = 'manual';
   applyAll(); Tray.build();
   const e = Stage.eng, DT = 1 / 60, MIN = settings.session.minutes * 60000;
   let simT = 0, fz = false;
@@ -1146,8 +1490,7 @@ async function reviewMode(q) {
   const hudAt = (t) => {
     const st = t < 0.6 ? 'idle' : t < 4.6 ? 'freezing' : t < 10.7 ? 'running' : 'done';
     Session.state = st === 'done' ? 'ending' : st;
-    HUD.el.dataset.state = st === 'done' ? 'ending' : st;
-    HUD.prompt();
+    HUD.show(st === 'done' ? 'ending' : st);
     const p = clamp((t - 5.5) / 5, 0, 1);
     Timer.show(st === 'running' ? MIN * (1 - p) : st === 'done' ? 0 : MIN, 1 - p);
   };
@@ -1190,12 +1533,13 @@ async function boot() {
   const q = new URLSearchParams(location.search);
   if (q.has('review')) { await reviewMode(q); $('#boot').remove(); return; }
   renderSwatches(); renderItemGrid(); Tray.build(); syncControls(); bindUI();
+  Reel.reset();
   Stage.mount($('#pvFrame'));
   HUD.place($('#pvFrame'), true);
   applyAll();
   HUD.setState('idle');
   fitPreview();
-  Stage.eng.setItems(settings.items);
+  Stage.eng.setItems(idleItems());
   try { if (!Stage.eng.selfTest()) { console.warn('Nachbearbeitung liefert kein Bild – einfache Darstellung'); settings.look.quality = 'low'; Stage.setLevel(2); syncControls(); } } catch (e) { console.warn(e); }
   try { Stage.eng.warm(); } catch (e) { console.warn(e); }
   requestAnimationFrame(loop);

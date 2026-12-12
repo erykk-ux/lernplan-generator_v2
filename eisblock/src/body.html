@@ -28,12 +28,23 @@
       </div>
 
       <div class="card">
-        <div class="card-h"><h2>Was wird eingefroren?</h2><small>bis zu 3 · Reihenfolge = Antippen</small></div>
-        <div class="item-grid" id="itemGrid"></div>
+        <div class="card-h"><h2>Was wird eingefroren?</h2></div>
+        <div class="seg" data-setting="pick.mode">
+          <button type="button" data-v="spin">🎰 Leiste drehen</button><button type="button" data-v="manual">👆 Selbst antippen</button>
+        </div>
+        <div class="pick" id="pickSpin">
+          <small class="hint">Im Vorführ-Modus ziehst du die Leiste unten mit Finger oder Stift nach links oder rechts. Sie dreht sich aus wie beim Öffnen einer Kiste und bleibt auf dem Gegenstand stehen, der eingefroren wird.</small>
+          <div class="field"><span>Was läuft durch die Leiste? <small class="hint">antippen = an/aus</small></span><div class="item-grid small" id="poolGrid"></div></div>
+          <div class="field"><span>Was kommt raus? <small class="hint">antippen = Reihenfolge</small></span><div class="item-grid small" id="resultGrid"></div><small class="hint" id="resultHint"></small></div>
+        </div>
+        <div class="pick" id="pickManual" hidden>
+          <small class="hint">Bis zu 3 Sachen · Reihenfolge = Antippen. Im Vorführ-Modus wählst du unten in der Leiste und schiebst dann zum Einfrieren.</small>
+          <div class="item-grid" id="itemGrid"></div>
+        </div>
         <div class="field" id="phoneColorField"><span>Handy-Farbe</span><div class="swatches" id="phoneSw"></div></div>
         <label class="field" id="customField"><span>„Eigenes“: Emoji oder kurzes Wort</span><input type="text" maxlength="12" data-setting="look.customText" placeholder="z. B. 📚 oder Netflix"></label>
         <label class="switch-row"><span>Mitteilungen auf dem Handy<small>Im Eis leuchtet ab und zu eine neue Nachricht auf – du ignorierst sie einfach.</small></span><input type="checkbox" class="switch" data-setting="session.notes"></label>
-        <p class="note">Im Vorführ-Modus kannst du unten in der Leiste jederzeit weitere Sachen <b>dazulegen</b> – auch wenn das Eis schon steht. Herausnehmen geht dann nicht mehr. 🔒</p>
+        <p class="note">Sobald das Eis friert, verschwindet alles außer Eisblock und Timer. <b>Einmal antippen</b> holt die Knöpfe kurz zurück: zum Beenden oder um weitere Sachen <b>dazuzulegen</b> (bis zu 3). Herausnehmen geht nicht. 🔒</p>
       </div>
 
       <div class="card">
@@ -42,7 +53,7 @@
         <label class="field"><span>Oben vor dem Start</span><input type="text" maxlength="60" data-setting="text.prompt" id="promptInput"></label>
         <label class="field"><span>Oben während der Session</span><input type="text" maxlength="60" data-setting="text.running"></label>
         <label class="field"><span>Wenn das Eis geschmolzen ist</span><input type="text" maxlength="60" data-setting="text.done"></label>
-        <small class="hint">Leeres Feld = Vorschlag (z. B. „Friere dein Handy ein und lock in“ – passt sich den Gegenständen an).</small>
+        <small class="hint">Leeres Feld = Vorschlag (z. B. „Friere dein Handy ein und lock in“ – passt sich den Gegenständen an). Während der Session bleibt es ohne Text: Eisblock und Timer sind dann größer.</small>
       </div>
 
       <div class="card">
@@ -73,18 +84,19 @@
         <div class="card-h"><h2>So läuft es</h2></div>
         <ol class="only-mac">
           <li>Unten auf <b>„Vorführen“</b> klicken.</li>
-          <li>Knopf <b>„Zum Einfrieren schieben“</b> nach rechts ziehen (oder <b>Leertaste</b>) – das Eis friert ein, der Timer läuft.</li>
-          <li>Unten in der Leiste weitere Sachen dazulegen. Ist die Zeit um, schmilzt das Eis ganz weg.</li>
-          <li>Früher aufhören: <b>„Session beenden“</b> gedrückt halten – dann zerspringt das Eis.</li>
-          <li>Tasten: <b>Leertaste</b> = einfrieren · <b>+ / −</b> = Zeit · <b>1–9</b> = Gegenstand · <b>X</b> halten = beenden · <b>F</b> = Vollbild · <b>M</b> = Ton · <b>H</b> = alles ausblenden · <b>Esc</b> = zurück</li>
+          <li>Die Leiste unten mit der Maus nach links oder rechts ziehen und loslassen (oder <b>Leertaste</b>). Sie dreht sich aus – was stehen bleibt, wird eingefroren.</li>
+          <li>Jetzt sind nur noch Eisblock und Timer zu sehen. Ist die Zeit um, schmilzt das Eis ganz weg.</li>
+          <li>Einmal klicken holt die Knöpfe zurück: <b>„Session beenden“</b> gedrückt halten = das Eis zerspringt. Mit der Leiste kannst du noch mehr dazulegen.</li>
+          <li>Tasten: <b>Leertaste</b> = drehen / Knöpfe zeigen · <b>N</b> = nachlegen · <b>+ / −</b> = Zeit · <b>X</b> halten = beenden · <b>F</b> = Vollbild · <b>M</b> = Ton · <b>H</b> = alles ausblenden · <b>Esc</b> = zurück</li>
         </ol>
         <ol class="only-ipad">
           <li>Unten auf <b>„Vorführen“</b> tippen.</li>
-          <li>Knopf <b>„Zum Einfrieren schieben“</b> nach rechts wischen – das Eis friert ein, der Timer läuft.</li>
-          <li>Unten in der Leiste weitere Sachen dazulegen. Ist die Zeit um, schmilzt das Eis ganz weg.</li>
-          <li>Früher aufhören: <b>„Session beenden“</b> gedrückt halten – dann zerspringt das Eis.</li>
+          <li>Die Leiste unten mit dem Stift oder Finger nach links oder rechts ziehen und loslassen. Sie dreht sich aus – was stehen bleibt, wird eingefroren.</li>
+          <li>Jetzt sind nur noch Eisblock und Timer zu sehen. Ist die Zeit um, schmilzt das Eis ganz weg.</li>
+          <li>Einmal antippen holt die Knöpfe zurück: <b>„Session beenden“</b> gedrückt halten = das Eis zerspringt. Mit der Leiste kannst du noch mehr dazulegen.</li>
           <li>Tipp: Über „Teilen → Zum Home-Bildschirm“ wird der Generator zur App ohne Safari-Leiste.</li>
         </ol>
+        <p class="note">Mit „Selbst antippen“ läuft es wie bisher: unten Sachen antippen, dann den Knopf <b>„Zum Einfrieren schieben“</b> nach rechts ziehen.</p>
         <p class="note">Die Session läuft weiter, auch wenn du zwischendurch in die Einstellungen gehst oder die Seite neu lädst.</p>
       </div>
 
@@ -110,7 +122,7 @@
     <div class="stage-wrap" id="stageWrap"></div>
   </div>
   <div class="hud" id="hud" data-state="idle">
-    <div class="hud-top"><div class="prompt" id="prompt"></div></div>
+    <div class="hud-top"><div class="fold"><div class="prompt" id="prompt"></div></div></div>
     <div class="hud-mid" id="hudMid"></div>
     <div class="hud-bot">
       <div class="timer-box" id="timerBox">
@@ -121,6 +133,7 @@
         </div>
         <div class="t-bar"><i id="tBar"></i></div>
       </div>
+      <div class="hud-opts"><div class="fold opts-in">
       <div class="ctrl">
         <div class="slide" id="slide" role="slider" aria-label="Zum Einfrieren schieben" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" tabindex="0">
           <span class="slide-txt">Zum Einfrieren schieben</span>
@@ -130,6 +143,12 @@
         <div class="freezing" id="freezing">Wird eingefroren …</div>
       </div>
       <div class="tray" id="tray" role="toolbar" aria-label="Gegenstände"></div>
+      <div class="reel" id="reel">
+        <div class="reel-win" id="reelWin" role="slider" aria-label="Leiste ziehen zum Drehen" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="reel-track" id="reelTrack"></div></div>
+        <i class="reel-mark" aria-hidden="true"></i>
+        <div class="reel-hint">‹ ‹ &nbsp;Leiste ziehen&nbsp; › ›</div>
+      </div>
+      </div></div>
       <div class="done" id="done" hidden>
         <div class="done-h" id="doneTitle">Geschafft!</div>
         <div class="done-stats" id="doneStats"></div>

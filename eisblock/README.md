@@ -16,34 +16,45 @@ Beide HTML-Dateien funktionieren offline, ohne Internet und ohne Installation.
 
 ## Ablauf
 
-1. **Einstellungen** wie gewohnt: Lernzeit, was eingefroren wird (bis zu 3 Sachen), Texte, Farbstimmung, Ton.
-2. **Vorführen**: Die Sachen schweben im Lichtkegel. Unten in der Leiste kannst du noch auswählen,
-   was eingefroren wird. Mit **− / +** stellst du die Zeit ein.
-3. **„Zum Einfrieren schieben“**: Frost kriecht über die Sachen, Eiskristalle wachsen, der Block
-   entsteht, fällt auf den Boden und wird von oben her klar. Danach läuft der Timer.
-4. **Während der Session** schmilzt der Block passend zur Zeit:
+1. **Einstellungen** wie gewohnt: Lernzeit, Texte, Farbstimmung, Ton – und wie im Vorführ-Modus
+   ausgewählt wird, was eingefroren wird:
+   - **🎰 Leiste drehen** (Standard): Du legst fest, welche Sachen durch die Leiste laufen und was
+     herauskommt – **Zufall** oder eine feste Reihenfolge (1. Dreh, 2. Dreh, 3. Dreh).
+   - **👆 Selbst antippen**: wie bisher, bis zu 3 Sachen auswählen.
+2. **Vorführen**: Ein leerer Lichtkegel, darunter die Zeit (**− / +**) und die Dreh-Leiste.
+3. **Leiste ziehen** (Finger, Apple Pencil oder Maus) nach links oder rechts und loslassen:
+   Die Leiste dreht sich mit Schwung aus, leise klickend, und bleibt auf einer Karte stehen –
+   wie beim Öffnen einer Kiste. Die Karte leuchtet auf, der Gegenstand erscheint funkelnd im
+   Lichtkegel und wird sofort eingefroren. (Bei „Selbst antippen“: **„Zum Einfrieren schieben“**.)
+4. **Fokus**: Sobald das Eis friert, verschwinden Leiste, Knöpfe und Text. Nur Eisblock und Timer
+   bleiben – größer, die Kamera fährt näher heran und folgt dem Block beim Schmelzen.
+5. **Während der Session** schmilzt der Block passend zur Zeit:
    - Er wird kleiner und runder, und die Oberfläche wird nass.
    - Tropfen laufen herunter, und die Pfütze wächst.
    - Ab und zu knackt ein feiner Riss.
    - Auf dem eingefrorenen Handy leuchten neue Mitteilungen auf.
-   - Unten in der Leiste kannst du jederzeit weitere Sachen **dazulegen**.
+   - **Einmal antippen** holt die Knöpfe für ein paar Sekunden zurück: Mit der Leiste kannst du
+     weitere Sachen **dazulegen** (bis zu 3), danach geht es von selbst zurück in den Fokus.
    - Herausnehmen geht nicht mehr: Wer es versucht, sieht nur das 🔒.
-5. **Zeit um**: Der Rest des Eises fällt zusammen, die Sachen kippen in die Pfütze, das Licht
+6. **Zeit um**: Der Rest des Eises fällt zusammen, die Sachen kippen in die Pfütze, das Licht
    kommt zurück. Dazu erscheint eine Karte mit deiner Fokuszeit und den ignorierten Mitteilungen.
-6. **Früher aufhören**: „Session beenden“ gedrückt halten. Dann zerspringt das Eis in Brocken.
+7. **Früher aufhören**: Antippen, dann „Session beenden“ gedrückt halten. Das Eis zerspringt in Brocken.
 
 Die Session läuft weiter, wenn du zwischendurch in die Einstellungen gehst oder die Seite neu lädst.
 
 ## Bedienung (MacBook)
 
-**Leertaste** = einfrieren · **+ / −** = Zeit · **1–9** = Gegenstand wählen/dazulegen ·
+**Leertaste** = Leiste drehen (vor dem Start) bzw. Knöpfe zeigen (während der Session) ·
+**N** = nachlegen (drehen) · **+ / −** = Zeit · **1–9** = Gegenstand wählen/dazulegen (bei „Selbst antippen“) ·
 **X** halten = Session beenden · **F** = Vollbild · **M** = Ton · **H** = Bedienelemente ausblenden ·
 **S** = spiegeln · **Esc** = zurück
 
 ## Was steckt drin
 
 - **Eis in 3D** mit three.js: echtes durchsichtiges Material (Lichtbrechung, leichte Farbsäume),
-  milchige Kanten, Luftbläschen, Kratzer, Raureif beim Einfrieren und ein Wasserfilm beim Schmelzen.
+  milchig-weiße Kanten, ein heller Rand und ein leichter Schleier, damit sich das Eis auch auf Video
+  klar vom blauen Hintergrund abhebt. Dazu Luftbläschen, Kratzer, Raureif beim Einfrieren und ein
+  Wasserfilm beim Schmelzen.
   Die Form des Blocks wird beim Schmelzen laufend neu berechnet.
 - **Studio-Licht, Spiegelboden und Nachbearbeitung nach [lemo-opuscar](https://github.com/lemomo-ai/lemo-opuscar)**
   (Stil „glass-product“, `core/three/post.js`): Streifenlichter für die Glanzkanten,
@@ -53,7 +64,8 @@ Die Session läuft weiter, wenn du zwischendurch in die Einstellungen gehst oder
   Energy-Dose, Schlüssel und „Eigenes“ (Emoji oder Wort).
 - **Echte Geräusche**: Eis-Knistern, Risse, Aufprall, Tropfen, Plätschern und Zerspringen sind
   echte Aufnahmen. Sie sind leise und natürlich abgemischt. Nur ein kalter Luftzug beim Einfrieren,
-  ein dumpfer Aufprall darunter und ein kurzer Glas-Ton am Ende sind synthetisch.
+  ein dumpfer Aufprall darunter, das leise Klicken der Dreh-Leiste und ein kurzer Glas-Ton
+  (Ende, Ergebnis der Leiste) sind synthetisch.
 - Die Bildqualität stellt sich automatisch ein: Ruckelt es, rechnet der Generator leichter.
   Beim ruhigen Schmelzen zeichnet er nur 30 Bilder pro Sekunde, das schont den Akku.
 

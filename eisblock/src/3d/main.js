@@ -106,7 +106,7 @@ export function create(canvas, opts = {}) {
     adding: null, nopeT: 9, dripAcc: 0, nextCrack: 12, nextRipple: 2, crackN: 0, lastDripSnd: -9, lastHitSnd: -9,
     final: null, restW: 14,
     theme: THEMES.nacht, drift: 1,
-    frame: { yc: 0.42, fillH: 0.5, fillW: 0.8 },
+    frame: { yc: 0.42, fillH: 0.5, fillW: 0.8 }, frameGoal: { yc: 0.42, fillH: 0.5, fillW: 0.8 },
     cam: null,
   };
   const E = [];                      // Gegenstände: { id, it, x, y, s, ... }
@@ -345,6 +345,12 @@ export function create(canvas, opts = {}) {
       const pr = Math.sqrt(d0.hx * d0.hz) * 1.6;
       return { x: 0, y: 1.5, z: 0.6, bx: Math.max(S.restW / 2 + 2, pr * 0.7), by: 4.5, bz: pr * 0.6, az: 0.38, el: 0.47 };
     }
+    if (S.mode === 'frozen' && S.dims && S.content) {
+      const d = S.dims, c = S.content, k = 0.6;
+      const top = Math.max(d.hy * 2, d.contentY + c.H / 2 + 0.4);
+      const bx = Math.max(d.hx, c.W / 2 + 0.6), bz = Math.max(d.hz, c.D / 2 + 0.4);
+      return { x: 0, y: lerp(d0.hy, top / 2, k), z: 0, bx: lerp(d0.hx, bx, k), by: lerp(d0.hy + 0.2, top / 2 + 0.3, k), bz: lerp(d0.hz, bz, k), az: 0.42, el: 0.24 };
+    }
     const idle = S.mode === 'idle' || S.mode === 'reset';
     return { x: 0, y: d0.hy + (idle ? LIFT * 0.6 : 0), z: 0, bx: d0.hx, by: d0.hy + (idle ? LIFT * 0.6 : 0.2), bz: d0.hz, az: 0.42, el: 0.24 };
   }
@@ -358,10 +364,11 @@ export function create(canvas, opts = {}) {
   function updateCamera(dt, instant) {
     const t = camTarget();
     const goal = { x: t.x, y: t.y, z: t.z, d: fitDist(t, view.aspect), az: t.az, el: t.el };
-    if (!S.cam || instant) S.cam = Object.assign({}, goal);
+    if (!S.cam || instant) { S.cam = Object.assign({}, goal); Object.assign(S.frame, S.frameGoal); }
     else {
       const k = 1 - Math.exp(-dt * 1.8);
       for (const key in goal) S.cam[key] = lerp(S.cam[key], goal[key], k);
+      for (const key in S.frameGoal) S.frame[key] = lerp(S.frame[key], S.frameGoal[key], k);
     }
     const c = S.cam;
     const az = c.az + S.drift * 0.09 * Math.sin(S.time * 2 * Math.PI / 41);
@@ -443,6 +450,15 @@ export function create(canvas, opts = {}) {
       const bob = Math.sin(S.time * 1.3 + e.ph) * 0.45;
       e.it.root.position.set(e.x, Yf + bob, 0);
       e.it.root.scale.setScalar(Math.max(0.001, e.s));
+      // neu im Lichtkegel: kurzes Funkeln rundherum
+      if (!e.sparked) {
+        e.sparked = true;
+        const sz = e.it.size;
+        for (let k = 0; k < 34; k++) {
+          const a = R() * Math.PI * 2, sp = 7 + R() * 12;
+          motes.add({ x: e.x + Math.cos(a) * sz.x * 0.35, y: Yf + (R() - 0.5) * sz.y * 0.8, z: Math.sin(a) * 1.2, vx: Math.cos(a) * sp, vy: (R() - 0.35) * 7, vz: Math.sin(a) * sp * 0.6, drag: 2.6, life: 0.9 + R() * 0.9, s: 0.22 + R() * 0.4, a: 0.85 });
+        }
+      }
       e.it.root.rotation.set(Math.sin(S.time * 0.7 + e.ph) * 0.05, YAW + Math.sin(S.time * 0.45 + e.ph) * 0.3, Math.sin(S.time * 0.9 + e.ph) * 0.03, 'YXZ');
       e.it.U.uFrost.value = Math.max(0, e.it.U.uFrost.value - dt);
     });
@@ -850,7 +866,11 @@ export function create(canvas, opts = {}) {
     built = view.w + 'x' + view.h + quality + scale;
     applySize(); buildPost();
   }
-  function setFrame(f) { Object.assign(S.frame, f); }
+  // Bildausschnitt (Lage/Größe des Blocks auf dem Bildschirm) – Wechsel werden weich überblendet
+  function setFrame(f, instant) {
+    Object.assign(S.frameGoal, f);
+    if (instant) { Object.assign(S.frame, S.frameGoal); if (S.cam) S.cam.d = fitDist(camTarget(), view.aspect); }
+  }
   const hideInRefl = [studio.backdrop, beam.mesh, motes.pts, bubbles.mesh, crackGroup, spikes.mesh];
   function render() {
     // Kamera-Ausschnitt in Render-Pixeln (bei Teilauflösung)
@@ -951,7 +971,7 @@ export function create(canvas, opts = {}) {
     get mode() { return S.mode; }, get items() { return alive().map((e) => e.id); }, get melt() { return S.meltV; },
     get quality() { return quality; }, get scale() { return scale; }, get busy() { return !!S.adding; },
     ITEMS, THEMES, PHONE_COLORS, MAX_ITEMS,
-    _S: S,
+    _S: S, _ice: ice, _studio: studio,
   };
 }
 

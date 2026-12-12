@@ -12,9 +12,9 @@ import { Reflector } from 'three/addons/objects/Reflector.js';
 
 // Hintergrund-Verlauf: dieselbe Funktion im Hintergrund und am Bodenrand, damit beides nahtlos ineinander läuft
 const BACKDROP_GLSL = `
-  uniform vec3 uBg0, uBg1, uBg2; uniform vec2 uRes, uBgC; uniform float uBgAsp;
+  uniform vec3 uBg0, uBg1, uBg2; uniform vec2 uRes, uBgC; uniform float uBgAsp, uBgLift;
   vec3 backdrop(vec2 fc) {
-    vec2 uv = fc / uRes; vec2 d = uv - uBgC; d.x *= uBgAsp;
+    vec2 uv = fc / uRes; vec2 d = uv - uBgC - vec2(0.0, uBgLift); d.x *= uBgAsp;
     float r = length(d);
     vec3 c = mix(uBg0, uBg1, smoothstep(0.0, 0.55, r));
     c = mix(c, uBg2, smoothstep(0.42, 1.15, r));
@@ -78,7 +78,7 @@ export function makeStudio(renderer, scene) {
   const NB = 10;
   const shared = {
     uBg0: { value: sRGB('#1a3f9e') }, uBg1: { value: sRGB('#0c2160') }, uBg2: { value: sRGB('#040b26') },
-    uRes: { value: new THREE.Vector2(1920, 1080) }, uBgC: { value: new THREE.Vector2(0.5, 0.6) }, uBgAsp: { value: 1.6 },
+    uRes: { value: new THREE.Vector2(1920, 1080) }, uBgC: { value: new THREE.Vector2(0.5, 0.6) }, uBgAsp: { value: 1.6 }, uBgLift: { value: 0.16 },
   };
   const bgMat = new THREE.ShaderMaterial({
     uniforms: Object.assign({
@@ -192,10 +192,11 @@ export function makeStudio(renderer, scene) {
         // Lichtkegel trifft den Boden
         if (uBeam.w > 0.0) { float rb = length(xz - uBeam.xy) / uBeam.z; col += uAcc * uBeam.w * (exp(-rb * rb * 2.5) * 0.55 + exp(-rb * rb * 12.0) * 0.6); }
         // weit hinten geht der Boden in den Hintergrund über (kein Horizont)
+        // (erst nach der Tonwert-Anpassung mischen – der Hintergrund selbst bekommt keine, sonst sieht man eine Kante)
         vec3 bgc = backdrop(gl_FragCoord.xy);
-        col = mix(bgc, col, exp(-r0 * r0 / (uFade * uFade * 1.6)));
         gl_FragColor = vec4(col, 1.);
         #include <tonemapping_fragment>
+        gl_FragColor.rgb = mix(bgc, gl_FragColor.rgb, exp(-r0 * r0 / (uFade * uFade * 1.6)));
         #include <colorspace_fragment>
       }`,
   };
