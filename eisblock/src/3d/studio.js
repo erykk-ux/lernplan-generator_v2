@@ -179,10 +179,10 @@ export function makeStudio(renderer, scene) {
         if (uFoot.w > 0.0) { float sd = roundBox(xz - uFootC, uFoot.xy, uFoot.z); col *= 1.0 - uFoot.w * smoothstep(1.4, -0.6, sd); }
         // Kaustik: das Eis bündelt Licht auf dem Boden
         if (uCaus.w > 0.0) {
-          vec2 d = (xz - uCaus.xy); float r = length(d) / uCaus.z; float m = exp(-r * r * 1.4);
+          vec2 d = (xz - uCaus.xy); float r = length(d) / uCaus.z; float m = exp(-r * r * 2.6);
           vec2 p = d / uCaus.z * 3.0 + vec2(0.0, -0.4);
           vec3 c3 = vec3(caus(p * .985, uTime), caus(p, uTime), caus(p * 1.015, uTime));
-          col += c3 * m * 0.32 * uCaus.w * mix(vec3(1.0), uAcc, 0.5);
+          col += c3 * m * 0.26 * uCaus.w * mix(vec3(1.0), uAcc, 0.5);
         }
         // Wellenringe glitzern
         float glint = clamp(dot(slope, normalize(vec2(-0.4, 1.0))), 0.0, 1.0);

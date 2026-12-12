@@ -1,0 +1,159 @@
+<div id="boot" class="boot"><div class="boot-in"><div class="boot-cube"><i></i></div><p>Eis wird vorbereitet …</p></div></div>
+
+<section id="setup" class="setup" aria-label="Einstellungen">
+  <div class="setup-grid">
+    <main class="s-main">
+      <header class="s-head">
+        <div class="s-logo" aria-hidden="true"><span></span></div>
+        <div>
+          <h1>Eisblock-Generator</h1>
+          <p>„Lernen, bis der Eisblock geschmolzen ist“ – deine Ablenkung wird eingefroren und taut erst wieder auf, wenn die Lernzeit um ist.</p>
+        </div>
+      </header>
+
+      <div class="card">
+        <div class="card-h"><h2>Lernzeit</h2><small>so lange schmilzt das Eis</small></div>
+        <div class="seg" id="minSeg" data-setting="session.minutes" data-num>
+          <button type="button" data-v="15">15</button><button type="button" data-v="25">25</button><button type="button" data-v="30">30</button>
+          <button type="button" data-v="45">45</button><button type="button" data-v="60">60</button><button type="button" data-v="90">90</button><button type="button" data-v="120">120</button>
+        </div>
+        <label class="field inline"><span>eigene Minuten</span><input type="number" id="minCustom" min="1" max="240" step="1" inputmode="numeric"></label>
+        <div class="field"><span>Tempo</span>
+          <div class="seg" data-setting="session.speed" data-num>
+            <button type="button" data-v="1">Echtzeit</button><button type="button" data-v="10">Zeitraffer 10×</button><button type="button" data-v="60">Zeitraffer 60×</button>
+          </div>
+          <small class="hint">Zeitraffer ist zum Ausprobieren oder für kurze Videos: 25 Minuten dauern bei 60× nur 25 Sekunden.</small>
+        </div>
+        <p class="note" id="runNote" hidden>Gerade läuft eine Session – neue Zeiten gelten ab der nächsten.</p>
+      </div>
+
+      <div class="card">
+        <div class="card-h"><h2>Was wird eingefroren?</h2><small>bis zu 3 · Reihenfolge = Antippen</small></div>
+        <div class="item-grid" id="itemGrid"></div>
+        <div class="field" id="phoneColorField"><span>Handy-Farbe</span><div class="swatches" id="phoneSw"></div></div>
+        <label class="field" id="customField"><span>„Eigenes“: Emoji oder kurzes Wort</span><input type="text" maxlength="12" data-setting="look.customText" placeholder="z. B. 📚 oder Netflix"></label>
+        <label class="switch-row"><span>Mitteilungen auf dem Handy<small>Im Eis leuchtet ab und zu eine neue Nachricht auf – du ignorierst sie einfach.</small></span><input type="checkbox" class="switch" data-setting="session.notes"></label>
+        <p class="note">Im Vorführ-Modus kannst du unten in der Leiste jederzeit weitere Sachen <b>dazulegen</b> – auch wenn das Eis schon steht. Herausnehmen geht dann nicht mehr. 🔒</p>
+      </div>
+
+      <div class="card">
+        <div class="card-h"><h2>Texte</h2></div>
+        <label class="switch-row"><span>Texte anzeigen</span><input type="checkbox" class="switch" data-setting="text.show"></label>
+        <label class="field"><span>Oben vor dem Start</span><input type="text" maxlength="60" data-setting="text.prompt" id="promptInput"></label>
+        <label class="field"><span>Oben während der Session</span><input type="text" maxlength="60" data-setting="text.running"></label>
+        <label class="field"><span>Wenn das Eis geschmolzen ist</span><input type="text" maxlength="60" data-setting="text.done"></label>
+        <small class="hint">Leeres Feld = Vorschlag (z. B. „Friere dein Handy ein und lock in“ – passt sich den Gegenständen an).</small>
+      </div>
+
+      <div class="card">
+        <div class="card-h"><h2>Aussehen</h2></div>
+        <div class="field"><span>Farbstimmung</span><div class="themes" id="themeSw"></div></div>
+        <label class="switch-row"><span>Kamera bewegt sich leicht<small>ganz langsames Schweben um den Block</small></span><input type="checkbox" class="switch" data-setting="look.drift"></label>
+        <label class="switch-row"><span>Timer anzeigen</span><input type="checkbox" class="switch" data-setting="look.timer"></label>
+        <label class="switch-row"><span>Spiegeln<small>falls deine Aufnahme seitenverkehrt wird</small></span><input type="checkbox" class="switch" data-setting="look.mirror"></label>
+        <div class="field"><span>Bildqualität</span>
+          <div class="seg" data-setting="look.quality"><button type="button" data-v="auto">automatisch</button><button type="button" data-v="high">hoch</button><button type="button" data-v="medium">mittel</button><button type="button" data-v="low">schnell</button></div>
+        </div>
+        <label class="switch-row"><span>Vollbild beim Start</span><input type="checkbox" class="switch" data-setting="look.fullscreen"></label>
+        <label class="switch-row"><span>Knöpfe am Rand ausblenden<small>Zahnrad &amp; Co. verschwinden, sobald das Eis steht</small></span><input type="checkbox" class="switch" data-setting="look.autoHide"></label>
+      </div>
+
+      <div class="card">
+        <div class="card-h"><h2>Sound</h2><small>echte Aufnahmen von Eis &amp; Wasser</small></div>
+        <label class="switch-row"><span>Sound an</span><input type="checkbox" class="switch" data-setting="sound.on"></label>
+        <label class="field"><span>Lautstärke <output id="volOut"></output></span><input type="range" min="0" max="1" step="0.05" data-setting="sound.volume"></label>
+        <label class="switch-row"><span>Leises Knistern beim Schmelzen<small>ganz feines Eis-Knacken im Hintergrund</small></span><input type="checkbox" class="switch" data-setting="sound.ambient"></label>
+        <label class="switch-row"><span>Raumklang<small>ein Hauch Hall (aus = trocken, nah dran)</small></span><input type="checkbox" class="switch" data-setting="sound.room"></label>
+        <div class="row wrap">
+          <button type="button" class="btn small" id="sndTest">🧊 Ton testen</button>
+        </div>
+      </div>
+
+      <div class="card help">
+        <div class="card-h"><h2>So läuft es</h2></div>
+        <ol class="only-mac">
+          <li>Unten auf <b>„Vorführen“</b> klicken.</li>
+          <li>Knopf <b>„Zum Einfrieren schieben“</b> nach rechts ziehen (oder <b>Leertaste</b>) – das Eis friert ein, der Timer läuft.</li>
+          <li>Unten in der Leiste weitere Sachen dazulegen. Ist die Zeit um, schmilzt das Eis ganz weg.</li>
+          <li>Früher aufhören: <b>„Session beenden“</b> gedrückt halten – dann zerspringt das Eis.</li>
+          <li>Tasten: <b>Leertaste</b> = einfrieren · <b>+ / −</b> = Zeit · <b>1–9</b> = Gegenstand · <b>X</b> halten = beenden · <b>F</b> = Vollbild · <b>M</b> = Ton · <b>H</b> = alles ausblenden · <b>Esc</b> = zurück</li>
+        </ol>
+        <ol class="only-ipad">
+          <li>Unten auf <b>„Vorführen“</b> tippen.</li>
+          <li>Knopf <b>„Zum Einfrieren schieben“</b> nach rechts wischen – das Eis friert ein, der Timer läuft.</li>
+          <li>Unten in der Leiste weitere Sachen dazulegen. Ist die Zeit um, schmilzt das Eis ganz weg.</li>
+          <li>Früher aufhören: <b>„Session beenden“</b> gedrückt halten – dann zerspringt das Eis.</li>
+          <li>Tipp: Über „Teilen → Zum Home-Bildschirm“ wird der Generator zur App ohne Safari-Leiste.</li>
+        </ol>
+        <p class="note">Die Session läuft weiter, auch wenn du zwischendurch in die Einstellungen gehst oder die Seite neu lädst.</p>
+      </div>
+
+      <button type="button" class="btn danger wide" id="resetAll">Alle Einstellungen zurücksetzen</button>
+      <p class="foot">Alles läuft offline in dieser einen Datei · Einstellungen werden auf diesem Gerät gespeichert.</p>
+    </main>
+
+    <aside class="s-side" aria-label="Vorschau">
+      <div class="pv-frame" id="pvFrame"></div>
+      <div class="pv-ctrl">
+        <button type="button" class="btn primary" id="pvDemo">▶ Ablauf im Zeitraffer</button>
+        <button type="button" class="btn" id="pvShatter">💥 Zerspringen</button>
+      </div>
+    </aside>
+  </div>
+  <div class="go-bar">
+    <button type="button" class="btn primary big" id="goLive">▶ Vorführen</button>
+  </div>
+</section>
+
+<section id="live" class="live" hidden aria-label="Vorführ-Modus">
+  <div class="mirror" id="mirror">
+    <div class="stage-wrap" id="stageWrap"></div>
+  </div>
+  <div class="hud" id="hud" data-state="idle">
+    <div class="hud-top"><div class="prompt" id="prompt"></div></div>
+    <div class="hud-mid" id="hudMid"></div>
+    <div class="hud-bot">
+      <div class="timer-box" id="timerBox">
+        <div class="timer">
+          <button type="button" class="t-btn" id="tMinus" aria-label="Weniger Zeit">−</button>
+          <span class="t-num" id="tNum">25:00</span>
+          <button type="button" class="t-btn" id="tPlus" aria-label="Mehr Zeit">+</button>
+        </div>
+        <div class="t-bar"><i id="tBar"></i></div>
+      </div>
+      <div class="ctrl">
+        <div class="slide" id="slide" role="slider" aria-label="Zum Einfrieren schieben" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" tabindex="0">
+          <span class="slide-txt">Zum Einfrieren schieben</span>
+          <span class="slide-knob" id="knob"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v20M3.3 7l17.4 10M3.3 17L20.7 7M12 2l-2.2 2.2M12 2l2.2 2.2M12 22l-2.2-2.2M12 22l2.2-2.2M3.3 7l.8 3M3.3 7l3-.8M20.7 17l-3 .8M20.7 17l-.8-3M3.3 17l3 .8M3.3 17l.8-3M20.7 7l-.8 3M20.7 7l-3-.8"/></svg></span>
+        </div>
+        <button type="button" class="hold" id="hold"><span class="hold-fill" id="holdFill"></span><span class="hold-txt">Gedrückt halten: Session beenden</span></button>
+        <div class="freezing" id="freezing">Wird eingefroren …</div>
+      </div>
+      <div class="tray" id="tray" role="toolbar" aria-label="Gegenstände"></div>
+      <div class="done" id="done" hidden>
+        <div class="done-h" id="doneTitle">Geschafft!</div>
+        <div class="done-stats" id="doneStats"></div>
+        <div class="done-btns">
+          <button type="button" class="pill primary" id="dNew">↻ Neue Session</button>
+          <button type="button" class="pill" id="dSet">⚙︎ Einstellungen</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="corner left">
+    <button type="button" class="c-btn" id="gear" aria-label="Zurück zu den Einstellungen">⚙︎</button>
+  </div>
+  <div class="corner right">
+    <button type="button" class="c-btn" id="vSound" aria-label="Ton an oder aus">🔊</button>
+    <button type="button" class="c-btn" id="vFull" aria-label="Vollbild an oder aus">⛶</button>
+  </div>
+</section>
+
+<div class="modal" id="modal" hidden>
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <h3 id="modalTitle"></h3>
+    <p id="modalText"></p>
+    <div class="modal-btns" id="modalBtns"></div>
+  </div>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>

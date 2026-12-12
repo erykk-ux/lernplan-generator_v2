@@ -142,7 +142,6 @@ export function create(canvas, opts = {}) {
   function setOptions(o) {
     const old = itemOpts;
     itemOpts = Object.assign({}, itemOpts, o);
-    if (o.accent) { ice.U.uAcc.value.set(o.accent); }
     if (o.drift != null) S.drift = o.drift;
     // Gegenstände, deren Aussehen sich ändert, neu bauen (nur vor dem Einfrieren)
     const rebuild = [];
@@ -306,7 +305,7 @@ export function create(canvas, opts = {}) {
     if (S.mode === 'idle') return;
     if (S.mode !== 'free' && S.mode !== 'shatter') { hardReset(); return; }
     S.mode = 'reset'; S.t = 0;
-    S.final = { pud0: S.pud };
+    S.final = { pud0: S.pud, beam0: S.beamI };
     for (const e of alive()) { e.q0 = e.it.root.quaternion.clone(); e.p0 = e.it.root.position.clone(); e.rest = null; }
     S.adding = null;
   }
@@ -324,6 +323,7 @@ export function create(canvas, opts = {}) {
   function setShape(d, extra = {}) {
     shape.set(Object.assign({ hx: d.hx, hy: d.hy, hz: d.hz, r: d.r, sag: d.sag, groove: d.groove, wob: d.wob, seed: S.pudSeed, base: S.dims0 }, extra));
     ice.U.uIceH.value = d.hy * 2 + iceMesh.position.y + block.position.y;
+    ice.U.uDims.value.set(d.hx, d.hy * 2, d.hz);
     ice.mat.thickness = ice.fadeMat.thickness = Math.min(d.hx, d.hz) * 1.5;
   }
   function floorFor(d, I, yOff = 0) {
@@ -343,7 +343,7 @@ export function create(canvas, opts = {}) {
     const d0 = S.dims0 || dimsAt(contentOf([]), 0);
     if (S.mode === 'final' || S.mode === 'shatter' || S.mode === 'free') {
       const pr = Math.sqrt(d0.hx * d0.hz) * 1.6;
-      return { x: 0, y: 1.5, z: 0.6, bx: Math.max(S.restW / 2 + 2, pr * 0.7), by: 4.5, bz: pr * 0.6, az: 0.38, el: 0.36 };
+      return { x: 0, y: 1.5, z: 0.6, bx: Math.max(S.restW / 2 + 2, pr * 0.7), by: 4.5, bz: pr * 0.6, az: 0.38, el: 0.47 };
     }
     const idle = S.mode === 'idle' || S.mode === 'reset';
     return { x: 0, y: d0.hy + (idle ? LIFT * 0.6 : 0), z: 0, bx: d0.hx, by: d0.hy + (idle ? LIFT * 0.6 : 0.2), bz: d0.hz, az: 0.42, el: 0.24 };
@@ -687,6 +687,7 @@ export function create(canvas, opts = {}) {
     S.caus = lerp(S.caus, 0, 1 - Math.exp(-dt * 2));
     floorFor(shrink, fade);
     if (tt > 1.9 && !F.fired.free) { F.fired.free = true; emit('free', { early: false }); }
+    if (tt > 1.4) freeLight(dt, 1);
     if (tt > 2.6) { S.mode = 'free'; S.t = 0; iceMesh.visible = false; bubbles.mesh.visible = false; }
   }
 
@@ -710,12 +711,12 @@ export function create(canvas, opts = {}) {
         sh.mesh.position.y += yb;
         block.add(sh.mesh);
         const dir = sh.home.clone().sub(new THREE.Vector3(0, d.hy, 0)); dir.y *= 0.5; dir.normalize();
-        sh.v.copy(dir.multiplyScalar(30 + R() * 55)).add(new THREE.Vector3(0, 50 + R() * 80, 6 + R() * 10));
+        sh.v.copy(dir.multiplyScalar(26 + R() * 44)).add(new THREE.Vector3(0, 40 + R() * 70, 2 + R() * 6));
         sh.w.set((R() - 0.5) * 9, (R() - 0.5) * 9, (R() - 0.5) * 9);
         sh.melt = 1.4 + R() * 0.9;
       }
       iceMesh.visible = false; bubbles.mesh.visible = false; cracks.clear(); spikes.mesh.visible = false;
-      ice.U.uFrost.value = 0.62; ice.U.uIceH.value = 400;     // Bruchstücke wirken milchig-splittrig
+      ice.U.uFrost.value = 0.3; ice.U.uIceH.value = 400; ice.U.uDims.value.set(999, 9999, 999);     // Bruchstücke wirken milchig-splittrig
       S.shake = 1.3;
       for (const e of list) { e.it.U.uFrost.value = 0; }
       prepareRest(B + 0.05, B + 0.75);
@@ -759,6 +760,7 @@ export function create(canvas, opts = {}) {
     FU.uCaus.value.w = S.caus;
     S.dims = null;
     if (tt > 1.6 && !F.fired.free) { F.fired.free = true; emit('free', { early: true }); }
+    if (tt > 1.6) freeLight(dt, 1);
     if (tt > B + 3.2) {
       for (const sh of shards) { block.remove(sh.mesh); sh.mesh.geometry.dispose(); }
       shards = [];
@@ -767,7 +769,19 @@ export function create(canvas, opts = {}) {
   }
 
   // ----- frei: Gegenstand liegt in der Pfütze -----
+  // Licht kommt zurück und fällt auf die befreiten Gegenstände
+  function freeLight(dt, k) {
+    const br = Math.max(S.restW / 2 + 3, 7);
+    S.beamI = lerp(S.beamI, 0.55 * k, 1 - Math.exp(-dt * 1.4));
+    beam.mesh.position.set(0, 0, 0.6);
+    beam.mesh.scale.set(br, 34, br);
+    beam.mat.uniforms.uTop.value = 0.55;
+    FU.uBeam.value.set(0, 0.6, br * 0.9, FU.uBeam.value.w);
+    FU.uSpot.value = lerp(FU.uSpot.value, 0.35 + 0.65 * k, 1 - Math.exp(-dt * 1.4));
+    if (k > 0.5 && R() < dt * 7) motes.add({ x: (R() - 0.5) * br * 1.3, y: R() * 2, z: 0.6 + (R() - 0.5) * br * 0.8, vy: 2 + R() * 3.5, vx: (R() - 0.5) * 0.6, life: 3 + R() * 2, s: 0.25 + R() * 0.4, a: 0.4, drag: 0.1 });
+  }
   function freeStep(dt) {
+    freeLight(dt, 1);
     S.nextRipple -= dt;
     if (S.nextRipple <= 0) {
       S.nextRipple = 2.5 + R() * 3.5;
@@ -795,7 +809,7 @@ export function create(canvas, opts = {}) {
     S.pud = lerp(S.final.pud0, 0, k);
     FU.uPud.value.z = S.pud;
     FU.uFoot.value.w = lerp(FU.uFoot.value.w, 0.1, 1 - Math.exp(-dt * 3));
-    S.beamI = k;
+    S.beamI = lerp(S.final.beam0 || 0, 1, k);
     if (tt > 1.35) { hardReset(); for (const e of alive()) { e.pop = 1; e.p0 = null; } }
   }
 

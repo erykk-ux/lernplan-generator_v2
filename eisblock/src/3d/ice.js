@@ -209,6 +209,7 @@ export function makeIceMaterials(tex) {
     uFlow: { value: 0 },         // Wasserfilm läuft nach unten
     uTime: { value: 0 },
     uIceH: { value: 20 },        // Oberkante des Eises (Welt-y), damit der Frost von oben her aufklart
+    uDims: { value: new THREE.Vector3(6, 14, 4) },   // halbe Breite, Höhe, halbe Tiefe (für milchige Kanten)
   };
   const mk = (transparent) => {
   const mat = new THREE.MeshPhysicalMaterial({
@@ -222,11 +223,11 @@ export function makeIceMaterials(tex) {
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, U);
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vIcePos;')
-      .replace('#include <project_vertex>', '#include <project_vertex>\nvIcePos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+      .replace('#include <common>', '#include <common>\nvarying vec3 vIcePos; varying vec3 vIceLoc;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvIcePos = (modelMatrix * vec4(transformed, 1.0)).xyz; vIceLoc = transformed;');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
-        varying vec3 vIcePos; uniform float uFrost, uFrostSeed, uWet, uGlow, uFlow, uSweep, uSweepI, uTime, uIceH; uniform vec3 uAcc;
+        varying vec3 vIcePos; varying vec3 vIceLoc; uniform float uFrost, uFrostSeed, uWet, uGlow, uFlow, uSweep, uSweepI, uTime, uIceH; uniform vec3 uAcc, uDims;
         float iceHash(vec3 p){ return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
         float iceNoise(vec3 p){ vec3 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
           return mix(mix(mix(iceHash(i), iceHash(i+vec3(1,0,0)), f.x), mix(iceHash(i+vec3(0,1,0)), iceHash(i+vec3(1,1,0)), f.x), f.y),
@@ -235,10 +236,15 @@ export function makeIceMaterials(tex) {
           for (int i = 0; i < 4; i++) { a += w * iceNoise(p); p = m * p * 2.03 + 1.7; w *= 0.5; } return a; }
         float frostMask(){ float n = iceFbm(vIcePos * 0.22 + uFrostSeed);
           float h = clamp(vIcePos.y / max(uIceH, 1.0), 0.0, 1.0);
-          return smoothstep(-0.14, 0.14, uFrost * 1.7 - 0.35 - n * 0.55 - h * 0.6); }`)
+          return smoothstep(-0.14, 0.14, uFrost * 1.7 - 0.35 - n * 0.55 - h * 0.6); }
+        // Kanten und Ecken von Eis sind milchig-weiß (dort treffen zwei Flächen aufeinander)
+        float edgeMask(){ vec3 q = max(vec3(uDims.x - abs(vIceLoc.x), min(vIceLoc.y, uDims.y - vIceLoc.y), uDims.z - abs(vIceLoc.z)), 0.0);
+          float a = min(q.x, min(q.y, q.z)), c = max(q.x, max(q.y, q.z)), b = q.x + q.y + q.z - a - c;
+          float n = iceNoise(vIceLoc * 0.9 + uFrostSeed * 3.0);
+          return (1.0 - smoothstep(0.15, 1.35 + n * 0.8, b)) * (0.55 + 0.45 * n) * (1.0 - 0.55 * uWet); }`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         float fm = frostMask();
-        roughnessFactor = mix(roughnessFactor, 0.5, fm);
+        roughnessFactor = mix(roughnessFactor, 0.5, max(fm, edgeMask() * 0.6));
         roughnessFactor = mix(roughnessFactor, roughnessFactor * 0.35, uWet);`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0), frostMask() * 0.4);`)
@@ -261,9 +267,13 @@ export function makeIceMaterials(tex) {
       .replace('#include <transmission_fragment>', `#include <transmission_fragment>
         { float fv = 1.0 - clamp(abs(dot(normalize(vViewPosition), normal)), 0.0, 1.0);
           vec3 frostCol = mix(vec3(0.78, 0.9, 1.0), uAcc, 0.22) * 0.42;
-          totalDiffuse = mix(totalDiffuse, totalDiffuse * 0.4 + frostCol, frostMask() * (0.42 + 0.45 * fv)); }`);
+          totalDiffuse = mix(totalDiffuse, totalDiffuse * 0.4 + frostCol, frostMask() * (0.42 + 0.45 * fv));
+          // Licht, das im Eis gestreut wird: kühles Weiß, an den Kanten kräftiger
+          float em = edgeMask();
+          totalDiffuse = mix(totalDiffuse, totalDiffuse * 0.6 + vec3(0.62, 0.8, 0.95) * 0.34, em * 0.55);
+          totalDiffuse += vec3(0.5, 0.68, 0.85) * 0.035; }`);
   };
-  mat.customProgramCacheKey = () => 'ice-v3' + (transparent ? 't' : '');
+  mat.customProgramCacheKey = () => 'ice-v4' + (transparent ? 't' : '');
   return mat;
   };
   const mat = mk(false), fadeMat = mk(true);
@@ -444,7 +454,7 @@ export function makeSpikes(max = 160) {
 export function makeShards(dims, seed, mat) {
   const R = rng(seed * 7 + 11);
   const { hx, hy, hz } = dims;
-  const K = 11, seeds = [];
+  const K = 24, seeds = [];
   for (let i = 0; i < K; i++) seeds.push(new THREE.Vector3((R() - 0.5) * 2 * hx * 0.85, R() * 2 * hy * 0.9 + hy * 0.05, (R() - 0.5) * 2 * hz * 0.85));
   const groups = seeds.map(() => []);
   const n = 9;
@@ -457,10 +467,10 @@ export function makeShards(dims, seed, mat) {
   }
   const out = [];
   groups.forEach((pts, i) => {
-    if (pts.length < 6) return;
+    if (pts.length < 5) return;
     const ctr = new THREE.Vector3(); pts.forEach((p) => ctr.add(p)); ctr.multiplyScalar(1 / pts.length);
     // ein wenig schrumpfen: kleine Fugen zwischen den Stücken
-    const local = pts.map((p) => p.clone().sub(ctr).multiplyScalar(0.94));
+    const local = pts.map((p) => p.clone().sub(ctr).multiplyScalar(0.9));
     let g;
     try { g = new ConvexGeometry(local); } catch (e) { return; }
     g.computeVertexNormals();
