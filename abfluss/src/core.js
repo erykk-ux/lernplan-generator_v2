@@ -504,52 +504,66 @@ function* synthSim(sim, sr) {
   }
   yield 1;
   // Rollen: Körnung aus der echten Roll-Aufnahme, Lautstärke und Tonhöhe folgen der Geschwindigkeit
+  // (in kleinen Häppchen, damit die Animation nebenher flüssig weiterläuft)
   const f = sim.rec.frames, nf = sim.rec.n, R0 = S.roll;
   const hop = Math.round(0.012 * sr), glen = Math.round(0.048 * S.rate);
+  const han = new Float32Array(glen);
+  for (let i = 0; i < glen; i++) han[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / glen);
+  const d = S.d;
   for (let k = 0; k < 2; k++) {
+    const out = Y[k];
+    let grains = 0;
     for (let n = 0; n < N; n += hop) {
       const p = Math.min(nf - 1, Math.round(n / sr * SNAP_HZ)), o = p * 2 * FR + k * FR;
       if (f[o + 9] < 0.5) continue;
       const v = f[o + 7];
       if (v < 2) continue;
-      const amp = SND.roll * Math.pow(Math.min(v, 220) / 100, 1.3) * (f[o + 8] >= 2 ? 0.7 : 1);
+      const amp = 0.5 * SND.roll * Math.pow(Math.min(v, 220) / 100, 1.3) * (f[o + 8] >= 2 ? 0.7 : 1);
       const rate = 0.78 + 0.4 * Math.min(1, v / 160);
       const src = R0.o + ((rnd() * (R0.len - glen * 2)) | 0);
-      // Hann-Fenster direkt beim Einmischen
-      const step = rate * S.rate / sr, out = Y[k];
-      for (let j = 0, q = 0; q < glen - 1 && n + j < N; j++, q += step) {
-        const i = q | 0, w = 0.5 - 0.5 * Math.cos(2 * Math.PI * q / glen);
-        out[n + j] += S.d[src + i] * w * amp * 0.5;
+      const step = rate * S.rate / sr, end = Math.min(N - n, Math.ceil((glen - 1) / step));
+      for (let j = 0, q = 0; j < end; j++, q += step) {
+        const i = q | 0;
+        out[n + j] += d[src + i] * han[i] * amp;
       }
+      if (++grains % 40 === 0) yield 1;
     }
     yield 1;
   }
-  // Stereo: jeder Ball dort, wo er im Becken ist
+  // Stereo: jeder Ball dort, wo er im Becken ist (Richtung je Physik-Bild, nicht je Sample)
   const L = new Float32Array(N), R = new Float32Array(N);
   for (let k = 0; k < 2; k++) {
-    for (let n = 0; n < N; n++) {
-      const p = Math.min(nf - 1, Math.floor(n / sr * SNAP_HZ));
-      const x = f[p * 2 * FR + k * FR];
+    const y = Y[k];
+    let n = 0;
+    for (let p = 0; n < N; p++) {
+      const pe = p >= nf - 1 ? N : Math.min(N, Math.ceil((p + 1) * sr / SNAP_HZ));
+      const x = f[Math.min(p, nf - 1) * 2 * FR + k * FR];
       const ang = (clamp((x - BAS.cx) / BAS.a, -1, 1) * 0.5 + 1) * Math.PI / 4;
-      L[n] += Y[k][n] * Math.cos(ang) * 1.414; R[n] += Y[k][n] * Math.sin(ang) * 1.414;
+      const gl = Math.cos(ang) * 1.414, gr = Math.sin(ang) * 1.414;
+      for (; n < pe; n++) { const v = y[n]; if (v !== 0) { L[n] += v * gl; R[n] += v * gr; } }
+      if (p % 200 === 199) yield 1;
     }
     yield 1;
   }
   for (let n = 0; n < N; n++) { L[n] += Yc[n]; R[n] += Yc[n]; }
-  finishStereo(L, R, SND.master);
+  yield 1;
+  const st = { pl: 0, pr: 0 };
+  for (let a = 0; a < N; a += 8192) { finishStereo(L, R, SND.master, st, a, Math.min(N, a + 8192)); yield 1; }
   return { L, R, sr };
 }
 
-function finishStereo(L, R, gain) {
-  // Gleichanteil entfernen + weiche Begrenzung
-  let pl = 0, pr = 0;
-  const k = 0.9995;
-  for (let n = 0; n < L.length; n++) {
+function finishStereo(L, R, gain, st, a, b) {
+  // Gleichanteil entfernen + weiche Begrenzung (optional nur von a bis b, Zustand in st)
+  st = st || { pl: 0, pr: 0 };
+  let pl = st.pl, pr = st.pr;
+  const k = 0.9995, end = b == null ? L.length : b;
+  for (let n = a || 0; n < end; n++) {
     const l = L[n] * gain, r = R[n] * gain;
     const hl = l - pl * (1 - k), hr = r - pr * (1 - k);
     pl = pl * k + l * (1 - k); pr = pr * k + r * (1 - k);
     L[n] = softClip(hl); R[n] = softClip(hr);
   }
+  st.pl = pl; st.pr = pr;
 }
 function softClip(x) {
   const a = Math.abs(x);
@@ -587,26 +601,41 @@ function makeRoomIR(sr) {
 }
 
 // Generator Schritt für Schritt ausführen (kleine Zeitscheiben, damit das Bild flüssig bleibt)
-function runTask(gen, budget) {
-  budget = budget || 7;
-  return new Promise((resolve, reject) => {
-    function tick() {
-      const t0 = (typeof performance !== 'undefined' ? performance : Date).now();
+// Hintergrund-Arbeit (Physik + Ton der nächsten Runden) in kleinen Häppchen.
+// Die Bild-Schleife ruft Work.frame(ms) nach jedem gezeichneten Bild auf und gibt
+// dabei nur so viel Zeit frei, dass die Animation flüssig bleibt. Ohne Bild-Schleife
+// (z. B. Tab im Hintergrund) springt ein Zeitgeber ein.
+const Work = {
+  q: [], lastFrame: 0, timer: 0,
+  now() { return (typeof performance !== 'undefined' ? performance : Date).now(); },
+  add(gen) {
+    return new Promise((resolve, reject) => { this.q.push({ gen, resolve, reject }); this.arm(); });
+  },
+  pump(budget) {
+    const t0 = this.now();
+    while (this.q.length) {
+      const job = this.q[0];
       try {
-        for (;;) {
-          const r = gen.next();
-          if (r.done) { resolve(r.value); return; }
-          if ((typeof performance !== 'undefined' ? performance : Date).now() - t0 > budget) break;
-        }
-      } catch (e) { reject(e); return; }
-      setTimeout(tick, 0);
+        const r = job.gen.next();
+        if (r.done) { this.q.shift(); job.resolve(r.value); }
+      } catch (e) { this.q.shift(); job.reject(e); }
+      if (this.now() - t0 > budget) break;
     }
-    tick();
-  });
-}
+  },
+  frame(budget) { this.lastFrame = this.now(); if (this.q.length) this.pump(budget); },
+  arm() {
+    if (this.timer || !this.q.length) return;
+    this.timer = setTimeout(() => {
+      this.timer = 0;
+      if (this.now() - this.lastFrame > 120) this.pump(8);
+      this.arm();
+    }, this.now() - this.lastFrame > 120 ? 0 : 60);
+  },
+};
+function runTask(gen) { return Work.add(gen); }
 
 if (typeof module !== 'undefined') {
   module.exports = { BAS, DR, BALL_R, PHYS, basinFor, Z: () => ({ Z_RING, Z_SEAT, Z_REST }), LENGTHS, SNAP_HZ, FR, surfaceAt, rhoAt, profileZ, profileDZ,
-    makeSim, stepSim, runSim, findSim, simState, swapBalls, dramaScore, synthSim, synthPickup, makeRoomIR, runTask, mulberry32, SND,
+    makeSim, stepSim, runSim, findSim, simState, swapBalls, dramaScore, synthSim, synthPickup, makeRoomIR, runTask, Work, mulberry32, SND,
     setBasin, samples };
 }

@@ -296,16 +296,18 @@ const Stage = {
   renderAt(t) {
     Tweens.update(t);
     this.sink.setBalls(Scene.ballStates(t));
-    if (Ink.dirty) { Ink.render(); this.sink.inkChanged(); }
+    if (Ink.pending()) this.sink.inkChanged(Ink.render());
     this.sink.render();
   },
   frame(t) {
     const moving = t < this.aliveUntil || Tweens.list.length > 0;
-    if (!this.ok || !(moving || this.need)) { this.lastT = 0; return; }
+    if (!this.ok || !(moving || this.need)) { this.lastT = 0; return false; }
     this.need = false;
     this.renderAt(t);
-    // automatische Qualität: wird es ruckelig, wird die Bildberechnung leichter
-    if (moving && settings.look.quality === 'auto' && this.lastT) {
+    // automatische Qualität: wird es beim Rollen der Bälle ruckelig, wird die Bildberechnung
+    // leichter (nur dann messen – nie während der Zwischen-Animationen umschalten)
+    const rolling = Scene.balls && Scene.balls.kind === 'sim' && t >= Scene.balls.t0;
+    if (rolling && settings.look.quality === 'auto' && this.lastT) {
       if (this.skip > 0) this.skip--;
       else {
         this.perf.push(t - this.lastT);
@@ -316,10 +318,21 @@ const Stage = {
         }
       }
     }
-    this.lastT = moving ? t : 0;
+    this.lastT = rolling ? t : 0;
+    return moving;
   },
 };
-function loop(t) { try { Stage.frame(t); } catch (e) { console.error(e); } requestAnimationFrame(loop); }
+// Bild-Schleife: erst zeichnen, dann in der übrigen Zeit des Bildes ein Häppchen
+// Hintergrund-Arbeit (nächste Runden vorbereiten), damit nichts ruckelt
+let frameDt = 16.7, lastLoop = 0;
+function loop(t) {
+  let moving = false;
+  try { moving = Stage.frame(t); } catch (e) { console.error(e); }
+  if (lastLoop) frameDt = frameDt * 0.9 + clamp(t - lastLoop, 4, 50) * 0.1;
+  lastLoop = t;
+  try { Work.frame(moving ? clamp(frameDt * 0.25, 1.5, 4) : 10); } catch (e) { console.error(e); }
+  requestAnimationFrame(loop);
+}
 
 // ---------- Tinte für eine Runde (Positionen in cm, passend zur Beckenform) --
 function inkSpot(x, y) { return Ink.px(BAS.cx + x, BAS.cy + y); }
@@ -426,12 +439,12 @@ const Show = {
   circleNow(side) { this.circleItem(side).progress = 1; },
   async circle(side, tok) {
     const c = this.circleItem(side);
-    return this.tween(520, (p) => { c.progress = p; Ink.dirty = true; }, easeInOut, tok);
+    return this.tween(520, (p) => { c.progress = p; Ink.touch(c); }, easeInOut, tok);
   },
   async writeResult(i, side, tok) {
     if (!settings.look.results) return true;
     const it = setResultInk(i, side, 0), d = writeDur(it.text);
-    return this.tween(d * 1000, (p) => { it.reveal = p; Ink.dirty = true; }, lin, tok);
+    return this.tween(d * 1000, (p) => { it.reveal = p; Ink.touch(it); }, lin, tok);
   },
   async changeRound(i, tok) {
     const mode = settings.flow.change;
@@ -447,21 +460,26 @@ const Show = {
       for (const k of keys) {
         const it = Ink.get(k);
         if (!it) continue;
-        if (it.kind === 'circle') it.alpha = 0.95 * (1 - p); else { it.wipe = p; it.smudge = 1; }
+        if (it.kind === 'circle') {                 // Kreis blasst in Stufen aus (weniger neu zu malen)
+          const v = Math.round(0.95 * (1 - p) * 16) / 16;
+          if (v !== it.alpha) { it.alpha = v; Ink.touch(it); }
+        } else { it.wipe = p; it.smudge = 1; Ink.touch(it); }
       }
-      Ink.dirty = true;
     }, easeInOut, tok))) return false;
     // verschmierte Reste verblassen langsam
     const ghosts = [];
     for (const k of ['L', 'R', 'label']) { const it = Ink.get(k); if (it) { Ink.del(k); ghosts.push(Ink.set('g' + k, Object.assign({}, it, { wipe: 1, smudge: 1 }))); } }
     Ink.del('circle');
-    Tweens.add(1400, (p) => { for (const g of ghosts) g.smudge = 1 - p; Ink.dirty = true; }).then(() => { for (const g of ghosts) Ink.del(g.key); });
+    Tweens.add(1400, (p) => {
+      // in feinen Stufen (nicht jedes Bild) und versetzt, damit nie alles gleichzeitig neu gemalt wird
+      ghosts.forEach((g, j) => { const v = clamp(Math.round((1 - p) * 12 + j / 3) / 12, 0, 1); if (v !== g.smudge) { g.smudge = v; Ink.touch(g); } });
+    }).then(() => { for (const g of ghosts) Ink.del(g.key); });
     inkRound(i, 0);
     for (const k of ['L', 'R', 'label']) {
       const it = Ink.get(k);
       if (!it) continue;
       const d = writeDur(it.text) * (fast ? 0.75 : 1.1);
-      if (!(await this.tween(d * 1000, (p) => { it.reveal = p; Ink.dirty = true; }, lin, tok))) return false;
+      if (!(await this.tween(d * 1000, (p) => { it.reveal = p; Ink.touch(it); }, lin, tok))) return false;
       if (!(await this.wait(fast ? 70 : 180, tok))) return false;
     }
     return true;
@@ -838,7 +856,7 @@ async function reviewMode(q) {
   window.render = (t) => {
     Scene.balls = { kind: 'sim', sim, t0: 0 };
     const p = clamp((t - sim.tWin - 0.32) / 0.52, 0, 1);
-    if (p > 0) { if (!circle) circle = Show.circleItem(sim.winner); circle.progress = easeInOut(p); Ink.dirty = true; }
+    if (p > 0) { if (!circle) circle = Show.circleItem(sim.winner); circle.progress = easeInOut(p); Ink.touch(circle); }
     else if (circle) { Ink.del('circle'); circle = null; }
     Stage.renderAt(t * 1000);
   };
@@ -868,6 +886,7 @@ async function boot() {
   try { if (!Stage.sink.selfTest()) { console.warn('Nachbearbeitung liefert kein Bild – einfache Darstellung'); settings.look.quality = 'low'; Stage.setLevel(2); syncControls(); } } catch (e) { console.warn(e); }
   Stage.wake();
   requestAnimationFrame(loop);
+  Stage.sink.ready.then(() => { try { Stage.sink.warm(); } catch (e) { console.warn(e); } Stage.wake(); });
   const b = $('#boot'); b.classList.add('out'); setTimeout(() => b.remove(), 400);
 }
 boot();

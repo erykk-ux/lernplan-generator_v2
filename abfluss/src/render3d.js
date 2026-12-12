@@ -126,6 +126,18 @@ export function create(canvas, C, opts) {
     color: 0xffffff, roughness: 0.34, metalness: 0,
     clearcoat: 1, clearcoatRoughness: 0.07, specularIntensity: 0.6,
   });
+  // Die Tinte liegt als durchsichtiges Bild (vormultipliziertes Alpha) über dem Porzellan
+  // und wird erst hier gemischt – genau wie auf einer Leinwand, nur ohne jedes Bild neu
+  // zusammenzusetzen. Porzellanfarbe #f9f9f7.
+  porcelain.onBeforeCompile = (sh) => {
+    sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `
+#ifdef USE_MAP
+  vec4 inkTex = texture2D( map, vMapUv );
+  vec3 inkMix = vec3( 0.97647, 0.97647, 0.96863 ) * ( 1.0 - inkTex.a ) + inkTex.rgb;
+  diffuseColor.rgb *= sRGBTransferEOTF( vec4( inkMix, 1.0 ) ).rgb;
+#endif`);
+  };
+  porcelain.customProgramCacheKey = () => 'porcelain-ink-1';
   const chrome = new THREE.MeshPhysicalMaterial({ color: 0xe4e8ee, metalness: 1, roughness: 0.13, clearcoat: 0.4, clearcoatRoughness: 0.08 });
   const holeMat = new THREE.MeshStandardMaterial({ color: 0x15171a, roughness: 0.55, metalness: 0.4, side: THREE.BackSide });
   const darkMat = new THREE.MeshStandardMaterial({ color: 0x050506, roughness: 0.9 });
@@ -316,12 +328,38 @@ export function create(canvas, C, opts) {
     ink.area = area;
     if (ink.tex) ink.tex.dispose();
     ink.tex = new THREE.CanvasTexture(inkCanvas);
-    ink.tex.colorSpace = THREE.SRGBColorSpace;
+    ink.tex.colorSpace = THREE.NoColorSpace;          // sRGB-Werte, Umrechnung im Shader
+    ink.tex.premultiplyAlpha = true;
     ink.tex.anisotropy = Math.min(8, maxAniso);
     ink.tex.wrapS = ink.tex.wrapT = THREE.ClampToEdgeWrapping;
     porcelain.map = ink.tex; porcelain.needsUpdate = true;
   }
-  function inkChanged() { if (ink.tex) ink.tex.needsUpdate = true; }
+  // Tinte hat sich geändert. rects = null: ganzes Bild neu hochladen. Sonst nur die
+  // geänderten Rechtecke (Bildpunkte im Tinten-Bild, y nach unten) – viel schneller.
+  const inkScratch = document.createElement('canvas');
+  const inkScratchCtx = inkScratch.getContext('2d', { willReadFrequently: true });
+  const inkScratchTex = new THREE.Texture(inkScratch);
+  const inkPos = new THREE.Vector2();
+  function inkChanged(rects) {
+    const tex = ink.tex;
+    if (!tex) return;
+    const p = renderer.properties.get(tex);
+    // noch nie hochgeladen oder ein ganzes Hochladen steht ohnehin an
+    if (!rects || !p.__webglTexture || p.__version !== tex.version) { tex.needsUpdate = true; return; }
+    const src = tex.image, H = src.height, mip = tex.generateMipmaps;
+    const list = rects.filter((r) => r[2] > r[0] && r[3] > r[1]);
+    list.forEach((r, i) => {
+      const w = r[2] - r[0], h = r[3] - r[1];
+      if (inkScratch.width !== w || inkScratch.height !== h) { inkScratch.width = w; inkScratch.height = h; }
+      inkScratchCtx.globalCompositeOperation = 'copy';
+      inkScratchCtx.drawImage(src, r[0], r[1], w, h, 0, 0, w, h);
+      // Mipmaps nur einmal am Ende neu berechnen
+      tex.generateMipmaps = mip && i === list.length - 1;
+      inkPos.set(r[0], tex.flipY ? H - r[1] - h : r[1]);
+      renderer.copyTextureToTexture(inkScratchTex, tex, null, inkPos);
+    });
+    tex.generateMipmaps = mip;
+  }
 
   // ---------- Kamera: Becken füllt das Bild ---------------------------------
   const view = { w: 2, h: 2, aspect: 1, H: 96, tilt: 0.13, fill: 0.95 };
@@ -409,9 +447,22 @@ export function create(canvas, C, opts) {
 
   function rebuild() { buildSink(); frameCamera(); }
 
+  // Einmal mit sichtbaren Bällen zeichnen, damit alle Shader schon vor der ersten
+  // Runde übersetzt sind (sonst hakt das erste Bild, in dem die Bälle auftauchen).
+  function warm() {
+    const B = C.BAS, st = [];
+    for (let k = 0; k < 2; k++) {
+      const x = B.cx + (k ? 9 : -9), y = B.cy, z = C.Z().Z_RING + 12;
+      const trail = [1, 2, 3, 4].map((j) => ({ x: x + j * 0.9, y, z }));
+      st.push({ k, x, y, z, qw: 1, qx: 0, qy: 0, qz: 0, alpha: 0.5, trail });
+    }
+    setBalls(st); render();
+    setBalls([]); render();
+  }
+
   return {
     renderer, scene, camera, ready,
-    rebuild, setColors, setBalls, setInk, inkChanged, resize, setQuality, render, project, selfTest,
+    rebuild, setColors, setBalls, setInk, inkChanged, resize, setQuality, render, project, selfTest, warm,
     get quality() { return quality; }, get scale() { return scale; },
   };
 }

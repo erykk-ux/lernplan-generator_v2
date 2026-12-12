@@ -25,7 +25,11 @@ Beide HTML-Dateien funktionieren offline, ohne Internet und ohne Installation.
 - **Echte Physik**: hohler 40-mm-Ball, Reibung, Rollen, Drall, Abprallen vom Chromring.
 - **Echte Geräusche**: Jeder Aufprall in der Simulation spielt einen echten, aufgenommenen
   Tischtennisball-Aufprall ab, das Rollen kommt aus einer echten Aufnahme (kein künstliches Rauschen).
-- Die Bildqualität stellt sich automatisch ein: Wird es ruckelig, rechnet der Generator leichter.
+- **Flüssige Zwischen-Animationen**: Beim Schreiben, Einkreisen und Wegwischen wird nur der
+  schmale Streifen der Filzstift-Schrift neu gemalt und zur Grafikkarte geschickt, der sich
+  gerade ändert. Physik und Ton der nächsten Runden werden in kleinen Häppchen nach jedem Bild
+  berechnet, damit die Animation nie hängt.
+- Die Bildqualität stellt sich automatisch ein: Ruckelt das Rollen der Bälle, rechnet der Generator leichter.
 
 ## Bedienung (MacBook)
 
