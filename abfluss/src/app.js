@@ -30,29 +30,36 @@ const OLD_KEY = 'abfluss-generator-v1';
 function defaults() {
   return {
     rounds: [
-      { name: 'Fach', left: 'Englisch', right: 'Mathe', win: 'random' },
-      { name: 'Menge', left: '10 Seiten', right: '50 Seiten', win: 'random' },
-      { name: 'Lernzeit', left: '30 Minuten', right: '3 Stunden', win: 'random' },
+      { name: 'Fach', left: 'Englisch', right: 'Mathe', win: 'random', dur: 4 },
+      { name: 'Menge', left: '10 Seiten', right: '50 Seiten', win: 'random', dur: 5 },
+      { name: 'Lernzeit', left: '30 Minuten', right: '3 Stunden', win: 'random', dur: 7 },
     ],
     colors: { left: 'green', right: 'orange' },
-    flow: { drop: 'auto', length: 'normal', change: 'fast', nearMiss: true },
-    look: { roundName: true, results: false, quality: 'auto', fullscreen: true, autoHide: true },
+    flow: { drop: 'auto', change: 'fast', nearMiss: true },
+    look: { roundName: true, results: false, quality: 'auto', fullscreen: true, autoHide: true, mirror: false },
     sound: { on: true, volume: 0.9, room: false },
+    music: { on: true, volume: 0.45 },
   };
 }
 function str(v, d, max) { return typeof v === 'string' ? v.slice(0, max) : d; }
+// Dauer einer Runde in Sekunden (auf halbe Sekunden gerundet, im machbaren Bereich)
+function durOf(v, d) { const n = Number(v); return Number.isFinite(n) ? clamp(Math.round(n * 2) / 2, DUR_MIN, DUR_MAX) : d; }
+const OLD_LEN = { short: 3, normal: 5, long: 7.5 };
 function normalize(raw) {
   const out = defaults();
   if (!raw || typeof raw !== 'object') return out;
+  // ältere Versionen hatten nur eine Dauer für alle Runden
+  const oldDur = raw.flow && OLD_LEN[raw.flow.length];
   if (Array.isArray(raw.rounds) && raw.rounds.length) {
     out.rounds = raw.rounds.slice(0, MAX_ROUNDS).map((r, i) => ({
       name: str(r && r.name, `Runde ${i + 1}`, 24),
       left: str(r && r.left, '', 40),
       right: str(r && r.right, '', 40),
       win: r && ['random', 'left', 'right'].includes(r.win) ? r.win : 'random',
+      dur: durOf(r && r.dur, oldDur || 5),
     }));
   }
-  for (const sec of ['colors', 'flow', 'look', 'sound']) {
+  for (const sec of ['colors', 'flow', 'look', 'sound', 'music']) {
     const src = raw[sec];
     if (!src || typeof src !== 'object') continue;
     for (const k of Object.keys(out[sec])) {
@@ -64,10 +71,10 @@ function normalize(raw) {
   if (!ids.includes(out.colors.left)) out.colors.left = 'green';
   if (!ids.includes(out.colors.right) || out.colors.right === out.colors.left) out.colors.right = out.colors.left === 'orange' ? 'green' : 'orange';
   if (!['auto', 'tap'].includes(out.flow.drop)) out.flow.drop = 'auto';
-  if (!LENGTHS[out.flow.length]) out.flow.length = 'normal';
   if (!['cut', 'fast', 'real'].includes(out.flow.change)) out.flow.change = 'fast';
   if (!['auto', 'high', 'medium', 'low'].includes(out.look.quality)) out.look.quality = 'auto';
   out.sound.volume = clamp(Number(out.sound.volume) || 0, 0, 1);
+  out.music.volume = clamp(Number(out.music.volume) || 0, 0, 1);
   return out;
 }
 const Store = {
@@ -151,11 +158,15 @@ const AudioEng = {
     return b;
   },
   mono(arr, sr) { const b = this.ctx.createBuffer(1, arr.length, sr); b.getChannelData(0).set(arr); return b; },
-  play(buf, when, gain) {
+  play(buf, when, gain, swap) {
     if (!this.ctx || !buf) return null;
     const c = this.ctx, s = c.createBufferSource(), g = c.createGain();
     s.buffer = buf; g.gain.value = gain == null ? 1 : gain;
-    s.connect(g); g.connect(this.bus);
+    if (swap && buf.numberOfChannels === 2) {        // spiegelverkehrt: links und rechts tauschen
+      const sp = c.createChannelSplitter(2), mg = c.createChannelMerger(2);
+      s.connect(sp); sp.connect(mg, 0, 1); sp.connect(mg, 1, 0); mg.connect(g);
+    } else s.connect(g);
+    g.connect(this.bus);
     s.start(Math.max(c.currentTime, when || c.currentTime));
     this.sources.add(s);
     s.onended = () => this.sources.delete(s);
@@ -171,6 +182,94 @@ const Sfx = {
   pickup() {
     if (!settings.sound.on || !AudioEng.ready()) return;
     AudioEng.play(AudioEng.mono(synthPickup(SND.rate, (Math.random() * 1e9) | 0), SND.rate), AudioEng.ctx.currentTime + 0.015, 1);
+  },
+};
+
+// ---------- Hintergrundmusik -------------------------------------------------
+// Lo-fi-Schleife aus music.js (48 s). Eigener Lautstärkeregler, läuft am Ball-Sound vorbei
+// direkt zum Ausgang und wird leiser, solange die Bälle rollen.
+const Music = {
+  buf: null, loading: null, cur: null, out: null, duckG: null, tok: 0,
+  available() { return typeof MUSIC !== 'undefined' && !!(window.AudioContext || window.webkitAudioContext); },
+  load() {
+    if (this.buf) return Promise.resolve(this.buf);
+    if (this.loading) return this.loading;
+    const c = AudioEng.ensure();
+    if (!c || !this.available()) return Promise.resolve(null);
+    this.loading = new Promise((res, rej) => {
+      const bin = atob(MUSIC.mp3.slice(MUSIC.mp3.indexOf(',') + 1)), u = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+      const p = c.decodeAudioData(u.buffer, res, rej);
+      if (p && p.then) p.then(res, rej);
+    }).then((buf) => {
+      // Schleifennaht glätten: die letzten 20 ms vor dem Ende gehen in das über, was vor dem Anfang steht
+      const sr = buf.sampleRate, ls = Math.round(MUSIC.start * sr), le = Math.round((MUSIC.start + MUSIC.len) * sr), n = Math.round(0.02 * sr);
+      if (le <= buf.length && ls >= n) {
+        for (let ch = 0; ch < buf.numberOfChannels; ch++) {
+          const d = buf.getChannelData(ch);
+          for (let i = 0; i < n; i++) { const w = (i + 1) / n; d[le - n + i] = d[le - n + i] * (1 - w) + d[ls - n + i] * w; }
+        }
+      }
+      this.buf = buf;
+      return buf;
+    }).catch(() => { this.loading = null; return null; });
+    return this.loading;
+  },
+  nodes() {
+    if (this.out) return;
+    const c = AudioEng.ctx;
+    this.out = c.createGain(); this.duckG = c.createGain();
+    this.out.gain.value = this.level();
+    this.duckG.connect(this.out); this.out.connect(c.destination);
+  },
+  level() { return settings.music.on ? settings.music.volume * 0.8 : 0; },
+  playing() { return !!this.cur; },
+  // von vorne starten (eine laufende Musik wird kurz ausgeblendet)
+  async play() {
+    if (!settings.music.on || !this.available()) return false;
+    const tok = ++this.tok;
+    const buf = await this.load();
+    const c = AudioEng.ctx;
+    if (!buf || !c || tok !== this.tok || !settings.music.on) return false;
+    this.nodes();
+    this.fadeOut(0.3);
+    const s = c.createBufferSource(), f = c.createGain(), t = c.currentTime + 0.03;
+    s.buffer = buf; s.loop = true; s.loopStart = MUSIC.start; s.loopEnd = MUSIC.start + MUSIC.len;
+    f.gain.setValueAtTime(0, t); f.gain.linearRampToValueAtTime(1, t + 0.5);
+    s.connect(f); f.connect(this.duckG);
+    s.start(t, MUSIC.start);
+    this.cur = { s, f };
+    this.apply();
+    return true;
+  },
+  fadeOut(sec) {
+    const cur = this.cur; if (!cur) return;
+    this.cur = null;
+    const t = AudioEng.ctx.currentTime, g = cur.f.gain;
+    g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(0, t + sec);
+    try { cur.s.stop(t + sec + 0.05); } catch (e) { /* schon aus */ }
+  },
+  stop(sec) { this.tok++; this.fadeOut(sec == null ? 0.8 : sec); },
+  apply() {
+    if (!this.out) return;
+    const t = AudioEng.ctx.currentTime;
+    this.out.gain.setTargetAtTime(this.level(), t, 0.06);
+    if (!settings.music.on && this.cur) this.stop(0.5);
+  },
+  // während die Bälle rollen leiser (Ball-Sound bleibt vorne), danach langsam wieder hoch
+  duck(sec) {
+    if (!this.duckG) return;
+    const t = AudioEng.ctx.currentTime, g = this.duckG.gain;
+    g.cancelScheduledValues(t); g.setValueAtTime(g.value, t);
+    g.setTargetAtTime(0.25, t, 0.12);
+    g.setTargetAtTime(1, t + Math.max(0.5, sec), 0.6);
+  },
+  // Taste B / ♪-Knopf
+  toggle() {
+    settings.music.on = !settings.music.on;
+    save(); syncControls();
+    if (settings.music.on) { AudioEng.unlock(); this.apply(); if (Live.active) this.play(); } else this.apply();
+    toast(settings.music.on ? 'Musik an ♪' : 'Musik aus');
   },
 };
 
@@ -200,10 +299,11 @@ const Scene = {
   drop(prep) {
     let t0 = nowMs() + 40;
     if (prep.buf && settings.sound.on && AudioEng.ready()) {
-      AudioEng.play(prep.buf, AudioEng.ctx.currentTime + 0.05, 1);
+      AudioEng.play(prep.buf, AudioEng.ctx.currentTime + 0.05, 1, settings.look.mirror);
       t0 = nowMs() + 50 + AudioEng.latency() * 1000;
     }
     this.balls = { kind: 'sim', sim: prep.sim, t0 };
+    Music.duck(prep.sim.tEnd + 0.2);
     Stage.keepAlive(t0 + (prep.sim.tEnd + 0.4) * 1000);
     return t0;
   },
@@ -258,9 +358,12 @@ const Stage = {
     this.setColors();
     this.level = settings.look.quality === 'auto' ? 0 : QUALITY.indexOf(settings.look.quality);
     this.sink.setQuality(QUALITY[this.level]);
+    this.applyMirror();
     this.ok = true;
   },
   setColors() { if (this.sink) { this.sink.setColors([colorOf(0), colorOf(1)]); this.wake(); } },
+  // spiegelverkehrt: nur das Bild wird gespiegelt (für die Frontkamera)
+  applyMirror() { if (this.canvas) this.canvas.classList.toggle('mirror', !!settings.look.mirror); },
   mount(host) { this.host = host; host.appendChild(this.canvas); this.fit(); },
   // Beckenform an das Seitenverhältnis anpassen (nur wenn gerade keine Runde läuft)
   shapeFor(aspect, force) {
@@ -371,7 +474,7 @@ async function prepRound(i) {
   const winner = r.win === 'left' ? 0 : r.win === 'right' ? 1 : Math.random() < 0.5 ? 0 : 1;
   let sim = null;
   for (let a = 0; a < 4 && !sim; a++) {
-    sim = await runTask(findSim({ seed: (Math.random() * 4294967295) >>> 0, length: settings.flow.length, drama: settings.flow.nearMiss, winner }));
+    sim = await runTask(findSim({ seed: (Math.random() * 4294967295) >>> 0, target: r.dur, drama: settings.flow.nearMiss, winner }));
   }
   let buf = null;
   if (settings.sound.on && AudioEng.ensure()) {
@@ -585,18 +688,22 @@ const Live = {
     $('#vStart').textContent = '▶ Start';
     Show.idle(0);
     Show.preload();
+    Music.stop(0.4);                               // Probehören aus den Einstellungen beenden
+    if (settings.music.on) Music.load();           // schon entpacken, damit sie mit „Start“ sofort da ist
     setTimeout(() => { if (this.active && !Show.busy()) { Stage.fit(true); Show.relayout(); Show.preload(); } }, 800);
   },
   exit() {
     Show.cancel();
+    Music.stop(0.8);
     this.active = false;
     this.el.hidden = true; $('#setup').hidden = false;
     Stage.mount($('#pvFrame'));
     exitFS(); WakeLock.off();
     setTimeout(fitPreview, 60);
+    syncMusicTest();
     Show.idle(Show.previewRound);
   },
-  start() { AudioEng.unlock(); Show.run(); },
+  start() { AudioEng.unlock(); Music.play(); Show.run(); },
   onRun() {
     if (!this.active) return;
     if (settings.look.autoHide) this.el.classList.add('ui-hidden');
@@ -683,10 +790,13 @@ function renderRounds() {
         <button type="button" data-v="left" class="${r.win === 'left' ? 'on' : ''}">Links gewinnt</button>
         <button type="button" data-v="right" class="${r.win === 'right' ? 'on' : ''}">Rechts gewinnt</button>
       </div>
+      <label class="dur-row"><span>⏱ Bälle rollen <output>${fmtDur(r.dur)}</output></span>
+        <input type="range" data-f="dur" min="${DUR_MIN}" max="${DUR_MAX}" step="0.5" value="${r.dur}" aria-label="Dauer der Runde ${i + 1} in Sekunden"></label>
     </div>`).join('');
   $('#addRound').hidden = n >= MAX_ROUNDS;
   renderPvRounds();
 }
+function fmtDur(v) { return 'ca. ' + String(v).replace('.', ',') + ' s'; }
 function renderPvRounds() {
   const n = settings.rounds.length;
   if (Show.previewRound >= n) Show.previewRound = n - 1;
@@ -707,12 +817,22 @@ function syncControls() {
     else if (document.activeElement !== el) el.value = v == null ? '' : v;
   }
   $('#volOut').textContent = Math.round(settings.sound.volume * 100) + ' %';
+  $('#musVolOut').textContent = Math.round(settings.music.volume * 100) + ' %';
+  const vm = $('#vMusic');
+  if (vm) { vm.classList.toggle('off', !settings.music.on); vm.setAttribute('aria-pressed', settings.music.on ? 'true' : 'false'); }
+  syncMusicTest();
+}
+function syncMusicTest() {
+  const b = $('#musTest');
+  if (b) b.textContent = Music.playing() && !Live.active ? '■ Stopp' : '♪ Probehören';
 }
 function afterChange(path) {
   save(); syncControls();
   if (path.startsWith('sound')) AudioEng.apply();
+  if (path.startsWith('music')) { Music.apply(); setTimeout(syncMusicTest, 600); }
   if (path === 'look.quality') Stage.setLevel(settings.look.quality === 'auto' ? 0 : QUALITY.indexOf(settings.look.quality));
   if (path === 'look.fullscreen') fitPreview();
+  if (path === 'look.mirror') Stage.applyMirror();
   if (path === 'look.results' || path === 'look.roundName') refreshPreview(0);
 }
 function bindUI() {
@@ -732,6 +852,12 @@ function bindUI() {
     const f = e.target.dataset.f, card = e.target.closest('.round');
     if (!f || !card) return;
     const i = Number(card.dataset.i);
+    if (f === 'dur') {                               // nur die Dauer: Schrift bleibt gleich
+      settings.rounds[i].dur = durOf(e.target.value, 5);
+      const o = e.target.parentElement.querySelector('output'); if (o) o.textContent = fmtDur(settings.rounds[i].dur);
+      save();
+      return;
+    }
     settings.rounds[i][f] = e.target.value;
     save();
     Show.previewRound = i; renderPvRounds();
@@ -755,10 +881,19 @@ function bindUI() {
   });
   $('#addRound').addEventListener('click', () => {
     if (settings.rounds.length >= MAX_ROUNDS) return;
-    settings.rounds.push({ name: `Runde ${settings.rounds.length + 1}`, left: '', right: '', win: 'random' });
+    const last = settings.rounds[settings.rounds.length - 1];
+    settings.rounds.push({ name: `Runde ${settings.rounds.length + 1}`, left: '', right: '', win: 'random', dur: last ? last.dur : 5 });
     save(); Show.previewRound = settings.rounds.length - 1; renderRounds(); refreshPreview(0);
     const inp = $$('.round')[settings.rounds.length - 1].querySelector('[data-f="name"]'); if (inp) inp.focus();
   });
+  for (const b of $$('[data-alldur]')) {
+    b.addEventListener('click', () => {
+      const d = durOf(b.dataset.alldur, 5);
+      for (const r of settings.rounds) r.dur = d;
+      save(); renderRounds();
+      toast(`Alle Runden: Bälle rollen ${fmtDur(d)}`);
+    });
+  }
   for (const b of $$('[data-quick]')) {
     b.addEventListener('click', () => {
       for (const r of settings.rounds) r.win = b.dataset.quick;
@@ -785,7 +920,7 @@ function bindUI() {
     const ok = await confirmBox('Alles zurücksetzen?', 'Runden, Farben und alle Einstellungen gehen zurück auf den Anfang.', 'Zurücksetzen');
     if (!ok) return;
     settings = defaults(); Store.set(settings);
-    renderRounds(); renderSwatches(); syncControls(); Stage.setColors(); AudioEng.apply();
+    renderRounds(); renderSwatches(); syncControls(); Stage.setColors(); Stage.applyMirror(); AudioEng.apply(); Music.apply();
     Stage.setLevel(0); fitPreview(); Show.idle(0);
     toast('Zurückgesetzt');
   });
@@ -800,8 +935,17 @@ function bindUI() {
       AudioEng.play(AudioEng.stereo(a.L, a.R, a.sr), AudioEng.ctx.currentTime + 0.03, 1);
     } finally { b.disabled = false; }
   });
+  $('#musTest').addEventListener('click', async (e) => {
+    const b = e.currentTarget;
+    AudioEng.unlock();
+    if (Music.playing()) { Music.stop(0.5); syncMusicTest(); return; }
+    if (!settings.music.on) { toast('Musik ist ausgeschaltet'); return; }
+    b.disabled = true;
+    try { if (!(await Music.play())) toast('Musik konnte nicht geladen werden'); } finally { b.disabled = false; syncMusicTest(); }
+  });
   // Vorführ-Modus
   $('#gear').addEventListener('click', () => Live.exit());
+  $('#vMusic').addEventListener('click', () => Music.toggle());
   $('#vStart').addEventListener('click', () => Live.start());
   $('#vFull').addEventListener('click', () => { if (isFS()) exitFS(); else requestFS(); });
   const stage = $('#stageWrap');
@@ -833,9 +977,11 @@ function bindUI() {
       if (Show.state === 'idle' || Show.state === 'done') Live.start();
     } else if (k === 'r') Live.start();
     else if (k === 'escape') { if (!isFS()) Live.exit(); }
-    else if (k === 'm') { settings.sound.on = !settings.sound.on; AudioEng.apply(); save(); toast(settings.sound.on ? 'Ton an' : 'Ton aus'); }
+    else if (k === 'm') { settings.sound.on = !settings.sound.on; AudioEng.apply(); save(); syncControls(); toast(settings.sound.on ? 'Ton an' : 'Ton aus'); }
+    else if (k === 'b') Music.toggle();
     else if (k === 'f') { if (isFS()) exitFS(); else requestFS(); }
     else if (k === 'h') Live.el.classList.toggle('ui-hidden');
+    else if (k === 's') { settings.look.mirror = !settings.look.mirror; Stage.applyMirror(); save(); syncControls(); toast(settings.look.mirror ? 'Spiegelverkehrt an' : 'Spiegelverkehrt aus'); }
   });
 }
 
@@ -849,7 +995,8 @@ async function reviewMode(q) {
   const round = clamp(Number(q.get('round')) || 0, 0, settings.rounds.length - 1);
   Show.cur = round; Show.results = settings.rounds.map(() => null);
   Ink.clear(); inkRound(round, 1); inkSlots(Show.results);
-  const sim = await runTask(findSim({ seed: Number(q.get('seed')) || 1, length: q.get('len') || settings.flow.length, drama: true, winner: q.get('win') === '1' ? 1 : 0 }));
+  const len = q.get('len') || '5', lenOpt = LENGTHS[len] ? { length: len } : { target: Number(len) || 5 };
+  const sim = await runTask(findSim(Object.assign({ seed: Number(q.get('seed')) || 1, drama: true, winner: q.get('win') === '1' ? 1 : 0 }, lenOpt)));
   let circle = null;
   window.DUR = sim.tEnd + 0.6;
   window.SIM = { tWin: sim.tWin, tEnd: sim.tEnd, winner: sim.winner, events: sim.rec.events.length, a: BAS.a, b: BAS.b };

@@ -9,7 +9,7 @@ MacBook (oder iPad): Das Waschbecken füllt den ganzen Bildschirm, ohne Texte ob
 | `abfluss-macbook.html` | MacBook-Version (einfach doppelklicken) |
 | `index.html` | iPad-Version (über GitHub Pages: `…/abfluss/`) |
 | `src/` | Quelldateien (siehe unten) |
-| `tools/` | Werkzeuge, die die Geräusche und das Umgebungslicht erzeugen |
+| `tools/` | Werkzeuge, die die Geräusche, die Musik und das Umgebungslicht erzeugen |
 | `LICENSES/` | Lizenztexte der übernommenen Teile |
 
 Beide HTML-Dateien funktionieren offline, ohne Internet und ohne Installation.
@@ -30,12 +30,19 @@ Beide HTML-Dateien funktionieren offline, ohne Internet und ohne Installation.
   gerade ändert. Physik und Ton der nächsten Runden werden in kleinen Häppchen nach jedem Bild
   berechnet, damit die Animation nie hängt.
 - Die Bildqualität stellt sich automatisch ein: Ruckelt das Rollen der Bälle, rechnet der Generator leichter.
+- **Dauer pro Runde**: Für jede Runde lässt sich einstellen, wie lange die Bälle rollen, bis der erste
+  im Abfluss ist (2,5 bis 12 Sekunden). Der Generator sucht dafür einen passenden echten Wurf aus der Physik.
+- **Spiegelverkehrt**: Für das Zeigen in die Frontkamera wird das ganze Bild (und der Stereo-Ton) gespiegelt,
+  damit im Video alles richtig herum steht.
+- **Hintergrundmusik**: ein ruhiger Lo-fi-„Study Beat“ (80 BPM, Klavier, Kontrabass, Vibraphon, Schlagzeug),
+  48 Sekunden als nahtlose Schleife. Startet mit „Start“, wird leiser, solange die Bälle rollen, und lässt sich
+  mit Taste **B**, dem ♪-Knopf oder in den Einstellungen ausschalten.
 
 ## Bedienung (MacBook)
 
 1. `abfluss-macbook.html` doppelklicken, Runden eintragen.
 2. Auf **„▶ Vorführen“** klicken – das Waschbecken geht in den Vollbild-Modus.
-3. **Leertaste** = Start / nächster Wurf · **R** = neu · **F** = Vollbild · **M** = Ton · **H** = Knöpfe · **Esc** = zurück.
+3. **Leertaste** = Start / nächster Wurf · **R** = neu · **F** = Vollbild · **M** = Ton · **B** = Musik · **S** = spiegeln · **H** = Knöpfe · **Esc** = zurück.
 
 ## Neu bauen (nach Änderungen in `src/`)
 
@@ -48,12 +55,13 @@ sh lemo-opuscar/plugin/skills/lemo-opuscar/scripts/setup.sh deps
 LEMO=$PWD/lemo-opuscar python3 abfluss/src/build.py
 ```
 
-Optional, nur wenn Geräusche oder Licht neu erzeugt werden sollen (Python mit numpy, scipy, pillow, z. B. das `.venv` von lemo-opuscar):
+Optional, nur wenn Geräusche, Musik oder Licht neu erzeugt werden sollen (Python mit numpy, scipy, pillow, z. B. das `.venv` von lemo-opuscar):
 
 ```sh
 sh lemo-opuscar/tools/fetch.sh hdri
 LEMO=$PWD/lemo-opuscar lemo-opuscar/.venv/bin/python abfluss/tools/make_env.py
 lemo-opuscar/.venv/bin/python abfluss/tools/make_sounds.py      # braucht zusätzlich ffmpeg
+lemo-opuscar/.venv/bin/python abfluss/tools/make_music.py       # lädt die Instrumente, braucht ffmpeg
 ```
 
 Prüfbilder einer Runde (Prüf-Modus `?review=1`):
@@ -71,3 +79,8 @@ node lemo-opuscar/core/render/still.mjs abfluss --range 0:6:0.5 --q 'review=1&se
 | Umgebungslicht `src/env.js` | Poly Haven „Photo Studio Loft Hall“ | CC0 |
 | Ball-Geräusche `src/sounds.js` | Freesound: giddster (414461), BrendanSound12 (445164), 14FPanskaBubik_Lukas (418555), qubodup (87374) | CC0 |
 | Schrift „Permanent Marker“ | Font Diner | Apache 2.0 |
+| Musik `src/music.js`: Klavier, Kontrabass (gezupft), Vibraphon | University of Iowa Electronic Music Studios, [Musical Instrument Samples](https://theremin.music.uiowa.edu/MIS.html) | frei nutzbar ohne Einschränkungen („may be downloaded and used for any projects, without restrictions“) |
+| Musik `src/music.js`: Schlagzeug | Freesound: reathance „lo-fi kick 2“ (503776), „lo-fi snare 2“ (503789), „lo-fi hi hat“ (503778) | CC0 |
+| Musik: Komposition und Mischung | eigens für diesen Generator (`tools/make_music.py`) | frei nutzbar, auch in Videos |
+
+Für die Musik ist keine Namensnennung nötig, sie darf in TikTok-Videos verwendet werden.

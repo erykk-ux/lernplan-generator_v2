@@ -75,6 +75,10 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
 .opt { display: grid; gap: 6px; min-width: 0; }
 .opt .lbl { display: flex; align-items: center; gap: 7px; font-size: 13px; color: var(--muted); }
 .opt .dot { width: 14px; height: 14px; border-radius: 50%; background: var(--c); box-shadow: inset -2px -3px 5px rgba(0,0,0,.25); }
+.dur-row { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
+.dur-row output { color: var(--text); font-weight: 700; margin-left: 4px; }
+/* Spiegelverkehrt: nur das Waschbecken-Bild, die Knöpfe bleiben lesbar */
+canvas.gl.mirror { transform: scaleX(-1); }
 .help ol { margin: 0; padding-left: 20px; display: grid; gap: 6px; color: #c9d1dd; }
 .foot { color: var(--muted); font-size: 13px; text-align: center; margin: 0; }
 
@@ -102,6 +106,7 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
 .live.review .dock, .live.review .gear { display: none; }
 .pill { appearance: none; border: 0; border-radius: 99px; padding: 13px 20px; min-height: 50px; font-weight: 750; font-size: 17px; cursor: pointer; background: rgba(255,255,255,.14); color: #fff; touch-action: manipulation; }
 .pill.primary { background: #fff; color: #0b0f17; }
+.pill.off { opacity: .45; text-decoration: line-through; }
 .kbd { color: rgba(255,255,255,.55); font-size: 13px; padding: 0 6px; }
 .tap-hint { position: absolute; left: 50%; bottom: max(26px, env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 2; pointer-events: none; padding: 10px 16px; border-radius: 99px; background: rgba(0,0,0,.45); color: #fff; font-weight: 700; font-size: 15px; animation: pulse 1.6s ease-in-out infinite; }
 @keyframes pulse { 50% { opacity: .45; } }

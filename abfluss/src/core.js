@@ -379,14 +379,27 @@ const LENGTHS = {
   normal: { win: [3.6, 6.5], crr: 0.009, r0: [0.35, 0.7], swirl: [25, 70] },
   long: { win: [5.8, 10], crr: 0.006, r0: [0.45, 0.8], swirl: [40, 95] },
 };
+// Wunsch-Dauer in Sekunden (bis der erste Ball im Abfluss ist) -> Wurf-Art.
+// Kurze Würfe: nah am Abfluss, wenig Schwung. Lange: weit außen, viel Schwung, wenig Bremsen.
+const DUR_MIN = 2.5, DUR_MAX = 12;
+function lengthFor(T) {
+  T = clamp(Number(T) || 5, DUR_MIN, DUR_MAX);
+  const tol = 0.35 + 0.05 * T;
+  const win = [T - tol, T + tol];
+  if (T < 3) return { win, crr: 0.018, r0: [0.12, 0.4], swirl: [0, 20], tries: 90 };
+  if (T < 4.2) return { win, crr: 0.013, r0: [0.22, 0.55], swirl: [10, 45], tries: 90 };
+  if (T < 6) return { win, crr: 0.009, r0: [0.35, 0.7], swirl: [25, 70], tries: 90 };
+  if (T < 8.5) return { win, crr: 0.004, r0: [0.45, 0.8], swirl: [35, 60], tries: 120 };
+  return { win, crr: 0.0014, r0: [0.55, 0.9], swirl: [45, 70], tries: T < 10.5 ? 160 : 220 };
+}
 
 // Sucht eine Simulation mit passender Dauer und möglichst viel Spannung
 function* findSim(opt) {
-  const L = LENGTHS[opt.length] || LENGTHS.normal;
+  const L = opt.target != null ? lengthFor(opt.target) : LENGTHS[opt.length] || LENGTHS.normal;
   const rnd = mulberry32(opt.seed >>> 0);
-  const want = opt.drama ? 5 : 1;
+  const want = opt.drama ? (L.tries > 120 ? 3 : 5) : 1;
   let best = null, bestScore = -1e9, fallback = null, fbDist = 1e9, valid = 0;
-  const maxTries = opt.maxTries || 90;
+  const maxTries = opt.maxTries || L.tries || 90;
   for (let tries = 0; tries < maxTries; tries++) {
     const seed = (rnd() * 4294967295) >>> 0;
     const sim = makeSim(seed, { record: true, maxT: L.win[1] + 5, crr: L.crr * (0.9 + rnd() * 0.2), r0: L.r0, swirl: L.swirl });
@@ -636,6 +649,6 @@ function runTask(gen) { return Work.add(gen); }
 
 if (typeof module !== 'undefined') {
   module.exports = { BAS, DR, BALL_R, PHYS, basinFor, Z: () => ({ Z_RING, Z_SEAT, Z_REST }), LENGTHS, SNAP_HZ, FR, surfaceAt, rhoAt, profileZ, profileDZ,
-    makeSim, stepSim, runSim, findSim, simState, swapBalls, dramaScore, synthSim, synthPickup, makeRoomIR, runTask, Work, mulberry32, SND,
+    makeSim, stepSim, runSim, findSim, lengthFor, DUR_MIN, DUR_MAX, simState, swapBalls, dramaScore, synthSim, synthPickup, makeRoomIR, runTask, Work, mulberry32, SND,
     setBasin, samples };
 }

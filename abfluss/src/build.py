@@ -62,7 +62,7 @@ def build(device, filename, js3d):
     font = base64.b64encode((SRC / 'permanent-marker.woff2').read_bytes()).decode('ascii')
     css = read('style.css')
     body = read('body.html')
-    js = '\n'.join([read('sounds.js'), read('env.js'), read('core.js'), read('ink.js'), read('app.js')])
+    js = '\n'.join([read('sounds.js'), read('music.js'), read('env.js'), read('core.js'), read('ink.js'), read('app.js')])
     icon = 'data:image/svg+xml;base64,' + base64.b64encode(icon_svg().encode()).decode('ascii')
     viewport = ('width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover'
                 if device == 'ipad' else 'width=device-width, initial-scale=1, viewport-fit=cover')

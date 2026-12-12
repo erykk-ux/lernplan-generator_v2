@@ -12,10 +12,17 @@
       </header>
 
       <div class="card">
-        <div class="card-h"><h2>Runden</h2><small>links harmlos · rechts heftig</small></div>
+        <div class="card-h"><h2>Runden</h2><small>links harmlos · rechts heftig · ⏱ = wie lange es dauert, bis ein Ball im Abfluss ist</small></div>
         <div id="roundList" class="round-list"></div>
         <div class="row wrap">
           <button type="button" class="btn ghost" id="addRound">+ Runde hinzufügen</button>
+        </div>
+        <div class="quick">
+          <span>Dauer für alle Runden:</span>
+          <button type="button" class="chip" data-alldur="3">⚡ kurz 3 s</button>
+          <button type="button" class="chip" data-alldur="5">normal 5 s</button>
+          <button type="button" class="chip" data-alldur="8">🐢 lang 8 s</button>
+          <button type="button" class="chip" data-alldur="11">😬 extra lang 11 s</button>
         </div>
         <div class="quick">
           <span>Gewinner für alle Runden:</span>
@@ -36,9 +43,6 @@
         <div class="field"><span>Bälle fallen lassen</span>
           <div class="seg" data-setting="flow.drop"><button type="button" data-v="auto">automatisch</button><button type="button" data-v="tap">per Taste / Tippen</button></div>
         </div>
-        <div class="field"><span>Wie lange rollen die Bälle?</span>
-          <div class="seg" data-setting="flow.length"><button type="button" data-v="short">kurz ~3 s</button><button type="button" data-v="normal">normal ~5 s</button><button type="button" data-v="long">lang ~7 s</button></div>
-        </div>
         <div class="field"><span>Zwischen den Runden</span>
           <div class="seg" data-setting="flow.change"><button type="button" data-v="cut">Schnitt</button><button type="button" data-v="fast">schnell wischen</button><button type="button" data-v="real">wischen &amp; schreiben</button></div>
         </div>
@@ -52,6 +56,7 @@
         <div class="field"><span>Bildqualität</span>
           <div class="seg" data-setting="look.quality"><button type="button" data-v="auto">automatisch</button><button type="button" data-v="high">hoch</button><button type="button" data-v="medium">mittel</button><button type="button" data-v="low">schnell</button></div>
         </div>
+        <label class="switch-row"><span>Spiegelverkehrt<small>wenn du den Bildschirm in die Frontkamera hältst: im Video steht alles richtig herum (Taste S)</small></span><input type="checkbox" class="switch" data-setting="look.mirror"></label>
         <label class="switch-row"><span>Vollbild beim Start</span><input type="checkbox" class="switch" data-setting="look.fullscreen"></label>
         <label class="switch-row"><span>Knöpfe automatisch ausblenden<small>sobald es losgeht</small></span><input type="checkbox" class="switch" data-setting="look.autoHide"></label>
       </div>
@@ -66,12 +71,21 @@
         </div>
       </div>
 
+      <div class="card">
+        <div class="card-h"><h2>Musik</h2><small>ruhiger Lo-fi-Beat zum Lernen · startet mit „Start“</small></div>
+        <label class="switch-row"><span>Hintergrundmusik<small>wird automatisch leiser, solange die Bälle rollen (Taste B)</small></span><input type="checkbox" class="switch" data-setting="music.on"></label>
+        <label class="field"><span>Lautstärke Musik <output id="musVolOut"></output></span><input type="range" min="0" max="1" step="0.05" data-setting="music.volume"></label>
+        <div class="row wrap">
+          <button type="button" class="btn small" id="musTest">♪ Probehören</button>
+        </div>
+      </div>
+
       <div class="card help">
         <div class="card-h"><h2>So zeigst du es</h2></div>
         <ol class="only-mac">
           <li>Unten auf <b>„Vorführen“</b> klicken – das Waschbecken füllt den ganzen Bildschirm.</li>
           <li><b>Leertaste</b> drücken: die Runden laufen nacheinander ab.</li>
-          <li>Tasten: <b>Leertaste</b> = Start / Werfen · <b>R</b> = neu · <b>F</b> = Vollbild · <b>M</b> = Ton · <b>H</b> = Knöpfe · <b>Esc</b> = zurück</li>
+          <li>Tasten: <b>Leertaste</b> = Start / Werfen · <b>R</b> = neu · <b>F</b> = Vollbild · <b>M</b> = Ton · <b>B</b> = Musik · <b>S</b> = spiegeln · <b>H</b> = Knöpfe · <b>Esc</b> = zurück</li>
         </ol>
         <ol class="only-ipad">
           <li>Unten auf <b>„Vorführen“</b> tippen.</li>
@@ -103,7 +117,8 @@
   <div class="dock" id="dock">
     <button type="button" class="pill primary" id="vStart">▶ Start</button>
     <button type="button" class="pill" id="vFull" aria-label="Vollbild an oder aus">⛶</button>
-    <span class="kbd only-mac">Leertaste = Start · R = neu · Esc = zurück</span>
+    <button type="button" class="pill" id="vMusic" aria-label="Musik an oder aus" aria-pressed="true">♪</button>
+    <span class="kbd only-mac">Leertaste = Start · R = neu · B = Musik · Esc = zurück</span>
   </div>
   <div class="tap-hint" id="tapHint" hidden>Tippen oder Leertaste zum Werfen</div>
 </section>
