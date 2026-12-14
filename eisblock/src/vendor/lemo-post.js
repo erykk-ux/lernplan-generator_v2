@@ -3,7 +3,9 @@
 //  https://github.com/lemomo-ai/lemo-opuscar
 //  Copyright (c) 2026 SecondFirst Pty Ltd, trading as LemoLab – MIT-Lizenz
 //  (Lizenztext: eisblock/LICENSES/lemo-opuscar-MIT.txt)
-//  Unverändert bis auf diesen Kopf. Bild-Nachbearbeitung: Umgebungsverdeckung
+//  Unverändert bis auf diesen Kopf und eine Schutzzeile im CoC-Shader (ungültige
+//  Pixelwerte/NaN werden schwarz, statt von Unschärfe + Bloom zu großen schwarzen
+//  Flächen verschmiert zu werden). Bild-Nachbearbeitung: Umgebungsverdeckung
 //  (GTAO), Schärfentiefe, Bloom, Farbabstimmung/Vignette, Tone-Mapping.
 // ============================================================================
 // Post: scene → (MSAA + depth) → [GTAO ambient occlusion] → physical depth of field (CoC∝|1/f−1/z|, spiral sampling) → bloom → grade/vignette → tone mapping
@@ -27,6 +29,7 @@ const cocShader = {
       float z = -perspectiveDepthToViewZ(d, near, far);
       float c = clamp(aper * (1.0/focus - 1.0/z), -maxCoc, maxCoc);   // negative = foreground, positive = background (pixels)
       vec3 col = texture2D(tColor, vUv).rgb;
+      { highp uvec3 ce = floatBitsToUint(col) & 0x7f800000u; if (any(equal(ce, uvec3(0x7f800000u)))) col = vec3(0.0); }
       if (aoAmt > 0.) col *= mix(1., pow(texture2D(tAO, vUv).r, 1.6), aoAmt);
       if (aoDebug > .5) col = vec3(pow(texture2D(tAO, vUv).r, 1.6));
       gl_FragColor = vec4(col, c);

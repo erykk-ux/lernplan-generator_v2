@@ -231,6 +231,7 @@ export function makeIceMaterials(tex) {
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
         varying vec3 vIcePos; varying vec3 vIceLoc; uniform float uFrost, uFrostSeed, uWet, uGlow, uFlow, uSweep, uSweepI, uTime, uIceH; uniform vec3 uAcc, uDims; uniform float uHaze, uRim, uEdge;
+        vec3 iceSafe(vec3 c){ highp uvec3 e = floatBitsToUint(c) & 0x7f800000u; return any(equal(e, uvec3(0x7f800000u))) ? vec3(0.0) : c; }
         float iceHash(vec3 p){ return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
         float iceNoise(vec3 p){ vec3 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
           return mix(mix(mix(iceHash(i), iceHash(i+vec3(1,0,0)), f.x), mix(iceHash(i+vec3(0,1,0)), iceHash(i+vec3(1,1,0)), f.x), f.y),
@@ -265,7 +266,9 @@ export function makeIceMaterials(tex) {
           vec3 gc = floor(vIcePos * 5.0); float gh = iceHash(gc);
           float gl = step(0.982, gh) * fm2 * (0.45 + 0.55 * sin(uTime * 5.0 + gh * 60.0));
           totalEmissiveRadiance += uAcc * fres * uGlow * 0.5 + mix(vec3(0.8, 0.92, 1.0), uAcc, 0.25) * (fm2 * (0.07 + 0.3 * fres) + max(gl, 0.0) * 1.4);
-          float sw = exp(-pow((vIcePos.x * 0.6 + vIcePos.y * 0.8 - uSweep) / 2.2, 2.0)) * uSweepI;
+          // x*x statt pow(x, 2.0): pow mit negativer Basis ist auf echten Grafikkarten (Mac/iPad) ungültig (NaN → schwarze Fläche)
+          float swq = (vIcePos.x * 0.6 + vIcePos.y * 0.8 - uSweep) / 2.2;
+          float sw = exp(-swq * swq) * uSweepI;
           totalEmissiveRadiance += vec3(0.75, 0.93, 1.0) * sw * (0.25 + fres * 1.4);
           // helle Kontur: an flachen Blickwinkeln leuchtet Eis weißlich (hebt es vom Hintergrund ab)
           float rim = pow(1.0 - clamp(abs(dot(normalize(vViewPosition), normal)), 0.0, 1.0), 3.0);
@@ -279,9 +282,11 @@ export function makeIceMaterials(tex) {
           totalDiffuse = mix(totalDiffuse, totalDiffuse * 0.55 + vec3(0.66, 0.82, 0.96) * 0.42, em * 0.62);
           // milchiger Schleier: das Eis wirkt heller und kühler als der Hintergrund dahinter
           float hz = clamp(uHaze * (0.3 + 1.6 * fv * fv), 0.0, 0.6);
-          totalDiffuse = totalDiffuse * (1.0 - hz) + vec3(0.6, 0.76, 0.92) * hz * 0.85; }`);
+          totalDiffuse = totalDiffuse * (1.0 - hz) + vec3(0.6, 0.76, 0.92) * hz * 0.85; }`)
+      .replace('#include <opaque_fragment>', `outgoingLight = iceSafe(outgoingLight);
+        #include <opaque_fragment>`);
   };
-  mat.customProgramCacheKey = () => 'ice-v5' + (transparent ? 't' : '');
+  mat.customProgramCacheKey = () => 'ice-v6' + (transparent ? 't' : '');
   return mat;
   };
   const mat = mk(false), fadeMat = mk(true);

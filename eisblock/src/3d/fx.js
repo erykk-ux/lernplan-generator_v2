@@ -125,8 +125,8 @@ export function makeBeam() {
     fragmentShader: `uniform vec3 uCol; uniform float uI, uTime; varying vec3 vN, vV; varying float vY;
       void main(){
         float f = abs(dot(normalize(vN), normalize(vV)));
-        float soft = pow(f, 2.2);                                   // Mitte hell, Rand weich
-        float fall = pow(1.0 - vY, 2.2) * smoothstep(0.0, 0.05, vY);
+        float soft = pow(clamp(f, 0.0, 1.0), 2.2);                                   // Mitte hell, Rand weich
+        float fall = pow(clamp(1.0 - vY, 0.0, 1.0), 2.2) * smoothstep(0.0, 0.05, vY);
         float stri = 0.85 + 0.15 * sin(vY * 22.0 - uTime * 1.3 + f * 6.0);
         gl_FragColor = vec4(uCol * soft * fall * stri * uI, 1.0); }`,
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,

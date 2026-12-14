@@ -93,7 +93,7 @@ export function makeStudio(renderer, scene) {
         vec2 p = gl_FragCoord.xy / uRes.y;
         for (int i = 0; i < ${NB}; i++) { vec4 b = uBok[i]; if (b.w <= 0.0) continue;
           float d = length(p - b.xy) / b.z;
-          float disc = smoothstep(1.0, 0.86, d) * (0.75 + 0.25 * smoothstep(0.55, 0.98, d));   // Linsen-Scheibe mit hellerem Rand
+          float disc = (1.0 - smoothstep(0.86, 1.0, d)) * (0.75 + 0.25 * smoothstep(0.55, 0.98, d));   // Linsen-Scheibe mit hellerem Rand
           c += uBokCol * disc * b.w; }
         gl_FragColor = vec4(c, 1.0);
         #include <colorspace_fragment>
@@ -143,12 +143,12 @@ export function makeStudio(renderer, scene) {
         // --- Pfütze (Form: verbeulter Kreis) und Wellen ---
         float pud = 0.0, edge = 0.0, wet = 0.0; vec2 slope = vec2(0.0);
         if (uPud.z > 0.01) {
-          vec2 d = (xz - uPud.xy) / uPudK; float a = atan(d.y, d.x);
+          vec2 d = (xz - uPud.xy) / uPudK; float a = dot(d, d) > 1e-8 ? atan(d.y, d.x) : 0.0;
           float R = uPud.z * (1.0 + 0.16 * n1(a, uPud.w) + 0.05 * sin(a * 17.0 + uPud.w * 3.0));
           float s = length(d) - R;
-          pud = smoothstep(0.3, -0.45, s);
-          edge = exp(-pow((s + 0.15) / 0.4, 2.0));
-          wet = smoothstep(2.4, 0.0, s) * (1.0 - pud);
+          pud = (1.0 - smoothstep(-0.45, 0.3, s));
+          float eq = (s + 0.15) / 0.4; edge = exp(-eq * eq);
+          wet = (1.0 - smoothstep(0.0, 2.4, s)) * (1.0 - pud);
           for (int k = 0; k < ${NW}; k++) { vec4 W = uWave[k]; if (W.w <= 0.0) continue;
             vec2 dd = xz - W.xy; float rr = length(dd); float x = (rr - W.z) / 0.55;
             float ring = sin(x * 3.1416) * exp(-x * x * 0.9);
@@ -176,7 +176,7 @@ export function makeStudio(renderer, scene) {
         // Lichtpunkt unter dem Gegenstand
         col += uAcc * 0.05 * uSpot * exp(-r0 * r0 / 260.0);
         // Schatten/Kontakt unter dem Block
-        if (uFoot.w > 0.0) { float sd = roundBox(xz - uFootC, uFoot.xy, uFoot.z); col *= 1.0 - uFoot.w * smoothstep(1.4, -0.6, sd); }
+        if (uFoot.w > 0.0) { float sd = roundBox(xz - uFootC, uFoot.xy, uFoot.z); col *= 1.0 - uFoot.w * (1.0 - smoothstep(-0.6, 1.4, sd)); }
         // Kaustik: das Eis bündelt Licht auf dem Boden
         if (uCaus.w > 0.0) {
           vec2 d = (xz - uCaus.xy); float r = length(d) / uCaus.z; float m = exp(-r * r * 2.6);
@@ -193,6 +193,7 @@ export function makeStudio(renderer, scene) {
         if (uBeam.w > 0.0) { float rb = length(xz - uBeam.xy) / uBeam.z; col += uAcc * uBeam.w * (exp(-rb * rb * 2.5) * 0.55 + exp(-rb * rb * 12.0) * 0.6); }
         // weit hinten geht der Boden in den Hintergrund über (kein Horizont)
         // (erst nach der Tonwert-Anpassung mischen – der Hintergrund selbst bekommt keine, sonst sieht man eine Kante)
+        { highp uvec3 ce = floatBitsToUint(col) & 0x7f800000u; if (any(equal(ce, uvec3(0x7f800000u)))) col = vec3(0.0); }  // Schutz vor ungültigen Werten (NaN)
         vec3 bgc = backdrop(gl_FragCoord.xy);
         gl_FragColor = vec4(col, 1.);
         #include <tonemapping_fragment>
