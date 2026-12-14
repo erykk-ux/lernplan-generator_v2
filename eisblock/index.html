@@ -5896,9 +5896,24 @@ const Reel = {
     el.addEventListener('pointerup', up);
     el.addEventListener('pointercancel', up);
   },
+  // genauer Kartenabstand: über die ganze Leiste gemittelt (offsetLeft ist auf ganze Pixel gerundet –
+  // bei 150 Karten würde sich dieser Rundungsfehler sonst zu einer halben Karte aufsummieren)
   pitch() {
-    const c = this.track.children;
-    return c.length > 1 ? (c[1].offsetLeft - c[0].offsetLeft) || 1 : 1;
+    const c = this.track.children, n = c.length;
+    return n > 1 ? (c[n - 1].offsetLeft - c[0].offsetLeft) / (n - 1) || 1 : 1;
+  },
+  cardW() {
+    const c = this.track.children[0];
+    return c ? parseFloat(getComputedStyle(c).width) || c.offsetWidth : 0;
+  },
+  // wo steht die Markierung auf Karte i? −1 = linker Rand, 0 = Mitte, +1 = rechter Rand (gemessen am Bildschirm)
+  markOn(i) {
+    const c = this.track.children[i], n = this.track.children[i + 1] || this.track.children[i - 1];
+    if (!c || !n) return { f: 0, per: 0 };
+    const m = $('.reel-mark', this.el).getBoundingClientRect(), r = c.getBoundingClientRect(), rn = n.getBoundingClientRect();
+    const half = r.width / 2, d = (m.left + m.width / 2) - (r.left + half);
+    const ps = (rn.left - r.left) * (n === this.track.children[i + 1] ? 1 : -1);   // Bildschirm-Pixel pro Karte
+    return { f: d / half, per: half / ps };
   },
   cardHTML(id) {
     return `<div class="rc" style="--rc:${RARE[id] || '#4b69ff'}" data-id="${id}"><div class="rc-pic">${itemPic(id)}</div><span>${esc(itemLabel(id))}</span></div>`;
@@ -5927,7 +5942,7 @@ const Reel = {
   },
   render() {
     if (!this.track || !this.ids.length) return;
-    const P = this.pitch(), cw = this.track.children[0].offsetWidth;
+    const P = this.pitch(), cw = this.cardW();
     const tx = this.win.clientWidth / 2 - (this.x * P + cw / 2);
     this.track.style.transform = `translate3d(${tx.toFixed(1)}px,0,0)`;
   },
@@ -5959,7 +5974,9 @@ const Reel = {
     this.ids[ti] = id;
     const card = this.track.children[ti];
     card.outerHTML = this.cardHTML(id);
-    this.spin = { t0: nowMs(), D: D * 1000, x0: this.x, x1: ti + rand(-0.36, 0.36), ti, id, cb };
+    // Landepunkt: irgendwo auf der Karte (nicht immer mittig), aber mit sicherem Abstand zum Rahmen.
+    // Die Karte ist ±0,47 Kartenabstände breit; ±0,32 lässt rundum gut 2 Einheiten Luft.
+    this.spin = { t0: nowMs(), D: D * 1000, x0: this.x, x1: ti + rand(-0.32, 0.32), ti, id, cb };
     this.el.classList.add('spinning');
     this.el.classList.remove('landed', 'away');
     Peek.touch();
@@ -5982,6 +5999,16 @@ const Reel = {
   },
   land() {
     const s = this.spin;
+    // Sicherheitsprüfung am echten Bild: steht die Markierung klar im Rahmen der Karte?
+    // Falls nicht (sollte nicht vorkommen), rutscht die Leiste kurz ein Stück nach.
+    if (!s.settle) {
+      const { f, per } = this.markOn(s.ti);
+      if (per && Math.abs(f) > 0.72) {
+        const goal = clamp(f, -0.6, 0.6);
+        this.spin = { t0: nowMs(), D: 380, x0: this.x, x1: this.x + (goal - f) * per, ti: s.ti, id: s.id, cb: s.cb, settle: true };
+        return;
+      }
+    }
     this.spin = null;
     this.pending = true;
     this.el.classList.remove('spinning');
